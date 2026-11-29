@@ -1,0 +1,19 @@
+reference/capstone_specification.md
+  s_bea504e5e7601b::t_0ec77cb332e84a 1-141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "68b702a100c28488b9107c3ffaea6363148fe21f",
+  "prompts": {},
+  "sessions": {
+    "s_bea504e5e7601b": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "ed935986-b79e-4241-8ef3-7403a766ae8d",
+        "model": "grok-4.7"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
