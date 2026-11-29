@@ -1,0 +1,19 @@
+.gitignore
+  s_8e3e75ef400d7c::t_810d1a768b273d 7-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3426d1add7f2dcfb0084688867a1b14df7d47561",
+  "prompts": {},
+  "sessions": {
+    "s_8e3e75ef400d7c": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "bbeec758-ceb9-4d2a-b735-02523706b1d3",
+        "model": "grok-4.7"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
