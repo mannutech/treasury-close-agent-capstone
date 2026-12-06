@@ -1,0 +1,135 @@
+# Month-end close for a stablecoin treasury
+
+Capstone: match one month of outgoing USDC payments to vendor invoices, draft
+journal entries and flag exceptions with cited evidence, while a human approves
+everything that matters. Three approaches (A rules only, B rules plus one agent
+on abstentions, C one prompt with no tools) are compared on one independently
+written scorer. All data is synthetic. The spec is `PROBLEM_STATEMENT.md`; the
+reasoning and amendment trail is `DECISIONS.md`; rules for coding agents are in
+`AGENTS.md`.
+
+Pre-registered claim: **B beats A on the abstain slice, with the wrong-entry
+rate no worse.** Overall figures are description, not the claim.
+
+## Layout
+
+| path | what |
+|---|---|
+| `data/` | seeded generator, schemas; output in `data/out/` (git-ignored) |
+| `policy/` | treasury policy P-1..P-9, prose and enforced table |
+| `eval/` | the scorer and the `predictions.jsonl` interface (`eval/README.md`) |
+| `backbone/` | approach A and the shared journal renderer (`backbone/README.md`) |
+| `tests/` | stdlib `unittest`, hand-built fixtures, no network |
+
+```
+.venv/bin/python -m data.generate                       # byte-deterministic
+.venv/bin/python -m unittest tests.test_scorer tests.test_backbone   # pytest is not installed
+for i in 1 2 3 4 5; do .venv/bin/python -m backbone.run_a --out runs/a/$i.jsonl; done
+.venv/bin/python -m eval.scorer --truth data/out/truth.json \
+    --predictions runs/a/{1,2,3,4,5}.jsonl --approach A --out runs/a/result.json
+```
+
+## Results so far
+
+### Approach A (rules only), 2026-12-06, scorer v1.1, 5 runs
+
+A is deterministic: the five prediction files are byte-identical
+(sha1 `7513bf67…`), so every median equals its min and max.
+
+**Headline, abstain slice (n = 41: 38 matched, 3 missing_invoice in truth)**
+
+| metric | A |
+|---|---|
+| coverage | decided 0 / 41, abstained 41 / 41 |
+| exact link | 0.000 (on decided: n/a) |
+| macro-F1 | 0.000 (2 classes counted) |
+| wrong-entry rate | n/a (0 drafted) |
+| evidence validity | n/a (0 claims) |
+
+A abstains on every case the generator seeded as ambiguous, and decides none
+of them. That is the design ("abstains rather than guessing"), and it sets the
+baseline B must beat.
+
+**Description only, not the claim**
+
+| metric | overall (n = 120) | non-abstain cases (n = 79) |
+|---|---|---|
+| coverage (decided) | 0.550 | 0.835 |
+| exact link | 0.550; **1.000 on decided** | 0.835; 1.000 on decided |
+| macro-F1 | 0.642 | 0.762 |
+| wrong-entry rate | **1.000** (66 / 66), unflagged wrong 43 | same |
+| evidence validity | 1.000 (66 / 66, all three legs) | same |
+
+Every decision A made links the right invoice and has precision 1.000 in
+every class it predicts. Two gaps are logged below: all 66 drafted entries
+disagree with `expected_entry`, and 13 partial/overpayment payments that the
+generator considers unambiguous are abstained.
+
+## Failure log
+
+Dated entries, newest last. What went wrong, what was tried, what changed.
+
+- **2026-11-29 (scorer).** First draft of the multi-run tests could not tell a
+  median from a mean: with runs scoring 1.0/0.75/0.5 and 1.0/0.5 both give the
+  same value, so swapping `statistics.median` for `statistics.mean` left all 70
+  tests green. Found by mutation-testing the scorer (14 deliberate breakages,
+  13 caught). Added a run set scoring 1.0/1.0/0.5, where median is 1.0 and mean
+  is 0.833; all 14 caught.
+- **2026-11-29 (scorer).** `pytest` is not installed in the repo's `.venv` and
+  the repo's rules assume no network, so the tests use stdlib `unittest` and
+  run with `python -m unittest`.
+- **2026-11-30 (scorer).** Scorer v1.0 could not score the invoice-field leg of
+  evidence validity (DECISIONS s5): the predictions schema had no field for
+  it, so a claim citing no invoice data at all could still count as valid.
+  Added `cited_invoice_fields` (scorer v1.1) before any approach emitted
+  predictions, with 9 new tests written first and seen failing (16 failures
+  and errors) before the change.
+- **2026-12-06 (backbone A).** **Wrong-entry rate is 1.000: all 66 drafted
+  entries differ from `expected_entry`, 43 of them unflagged (clean matches at
+  or below 10,000 USDC).** The spec names no journal accounts and does not say
+  whether the entry amount is the cash paid or the invoice amount. The shared
+  renderer was written blind (assumption A5 in `backbone/README.md`: credit
+  `treasury_usdc`; debit `accounts_payable`, `vendor_receivable` for
+  duplicates, `suspense` for missing invoices; amount = transfer `amount_raw`)
+  and the generator evidently chose differently. Link and clause are right on
+  all 66, so the gap is the account names or the amount basis, not matching.
+  **Not changed:** `truth.json` was not opened to find out, and adopting its
+  values after seeing results would fit the renderer to the answer key. Pivot:
+  raised as a spec gap. The account map and amount basis should be added to
+  `DECISIONS.md` as an amendment by the spec owner, then copied into
+  `backbone/journal.py` before B is scored. Until then the second half of the
+  claim ("wrong-entry rate no worse") cannot be tested: every renderer-drafted
+  entry from any approach will be wrong in the same way.
+- **2026-12-06 (backbone A).** 13 payments outside the abstain slice
+  (6 partial, 7 overpayment, from the per-class recall) were abstained. A
+  emitted exactly 13 `multiple_open_invoices` abstentions, and the other three
+  reasons sum to 41, so these are almost certainly those 13 (inferred from the
+  counts; `truth.json` was not opened to confirm). In that case
+  the payment is out of tolerance and its vendor has two or more unsettled
+  invoices in the date window, so the open-invoice pass will not choose. Overall
+  recall is partial 0.400 and overpayment 0.000. The rule is deliberately
+  conservative (no closest-amount guess) and was fixed and committed (f0909ec)
+  before scoring. **Not changed** after seeing the result. These 13 go to B
+  with the rest of A's abstentions, but they are not in the headline slice.
+- **2026-12-06 (backbone A).** The headline comparison has an undefined leg:
+  A drafts nothing on the abstain slice, so its slice wrong-entry rate is n/a,
+  and "B's rate no worse than A's" has nothing to compare against. Noted for
+  the report; the scorer was not changed (it is right to report n/a rather
+  than 0). A reasonable reading is that B must reach zero unflagged wrong
+  entries on the slice.
+- **2026-12-06 (backbone A).** Two tests failed on first run. One read the
+  scorer result as `description.non_abstain_cases.evidence_validity`; the
+  metrics are nested one level deeper under `metrics`. The other, the AST
+  check that forbids true division in `backbone/`, flagged `data_dir /
+  "transfers.json"` (a `pathlib` join). Fixed the test to read `metrics` and
+  to exempt `/` with a string literal on the right. The suite was then
+  mutation-checked: 10 deliberate breakages of `matcher.py` (pick first
+  candidate, drop the chain check, widen the duplicate window, ignore
+  near-duplicate payees, ignore shared addresses, drop the issue-date bound,
+  always cite P-7, skip the competing-payments check, ignore settlement,
+  reverse payment order), all 10 caught.
+- **2026-12-06 (process).** The session card file `SESSION_PROMPTS.md` and the
+  `.venv` are git-ignored, so neither exists in a fresh worktree. Read the card
+  from the main checkout and symlinked the venv (the symlink is not
+  committed). Regenerated `data/out/` in the worktree; all four JSON outputs
+  are byte-identical to the main checkout's.
