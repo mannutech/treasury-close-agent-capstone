@@ -1,0 +1,29 @@
+data/__init__.py
+  s_c4e971009b754d::t_31e5406a80249a 1
+data/generate.py
+  s_c4e971009b754d::t_c755b095886407 1-2169
+data/schemas.py
+  s_c4e971009b754d::t_5a225006ee930c 1-182
+policy/__init__.py
+  s_c4e971009b754d::t_60472c863c8b33 1-21
+policy/clauses.py
+  s_c4e971009b754d::t_7e176645995fae 1-81
+policy/treasury_policy.md
+  s_c4e971009b754d::t_62b73a54292c25 1-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0416fb6982a69830e8bd267519b8aac1fbe7a5e3",
+  "prompts": {},
+  "sessions": {
+    "s_c4e971009b754d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2432418b-f550-4218-a0df-10532cecaac8",
+        "model": "unknown"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
