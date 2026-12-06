@@ -1,0 +1,38 @@
+backbone/predictions.py
+  s_27fa39f69be59a::t_263d0070ccaa00 1-56
+backbone/journal.py
+  s_27fa39f69be59a::t_7fc1b64ab0e2d6 1-79
+backbone/matcher.py
+  s_27fa39f69be59a::t_f7aee47ef41a1c 1-324
+tests/test_backbone.py
+  s_27fa39f69be59a::t_ed1d867103692c 290-293,321-323
+  s_27fa39f69be59a::t_c94ea5850e492f 1-289,294-320,324-328
+backbone/README.md
+  s_27fa39f69be59a::t_85f3722442f4ac 1-85
+backbone/run_a.py
+  s_27fa39f69be59a::t_da0b737f1cf803 1-62
+backbone/chain.py
+  s_27fa39f69be59a::t_06147e8c530831 1-64
+backbone/registry.py
+  s_27fa39f69be59a::t_faf418acfe7e12 1-76
+backbone/config.py
+  s_27fa39f69be59a::t_8c0f7f555caa6e 1-47
+backbone/__init__.py
+  s_27fa39f69be59a::t_3dc1fc615ed203 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f0909ec5ccb5146d06cd2f6faa0e83f1e528263c",
+  "prompts": {},
+  "sessions": {
+    "s_27fa39f69be59a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7c6fc72c-4b1f-432e-917f-44e456db940c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
