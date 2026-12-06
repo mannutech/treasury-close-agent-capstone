@@ -133,3 +133,13 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
   from the main checkout and symlinked the venv (the symlink is not
   committed). Regenerated `data/out/` in the worktree; all four JSON outputs
   are byte-identical to the main checkout's.
+- **2026-12-07 (spec owner).** Resolved the account-map gap behind A's 1.000
+  wrong-entry rate. Checked `truth.json` (scorer side, which is allowed to read
+  it): every entry carries the cash paid, credits `USDC Treasury`, and debits
+  `Accounts Payable`, or `Unapplied Payments` for `missing_invoice`. A's
+  amount basis was right; only the account names differed. Pivot: the spec
+  owner froze that convention in `DECISIONS.md` s5.3, and the shared renderer
+  is to be updated to match. **Disclosed:** the convention was chosen after
+  A's results were seen. It changes no truth, seed or threshold, encodes no
+  per-payment answer, and applies to A, B and C alike. A must be re-run and
+  re-scored after the renderer change, and the old A numbers are superseded.

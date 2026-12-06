@@ -94,6 +94,26 @@ The first pass did not specify this, and a draft key that omits amount and accou
 
 The reviews disagreed. Frozen: C gets the redacted source bundle (invoice text, transfers, policy) and nothing else. **No ranked candidates, no applied tolerances, no A verdict, no computed arithmetic.** A shared deterministic renderer computes journal amounts for all three approaches after prediction. A candidate-assisted variant, if ever run, is labelled separately and is not the primary C arm.
 
+### 5.3 Journal account map — CLOSED (added 7 Dec, after A's first results)
+
+The spec named no journal accounts and did not say whether an entry carries the cash paid or the invoice amount. Approach A's renderer guessed, and all 66 of its drafted entries came back wrong (README failure log, 2026-12-06). Frozen by the spec owner on 7 Dec:
+
+| Outcome | Debit | Credit | Amount | Currency |
+|---|---|---|---|---|
+| `matched`, `partial`, `overpayment`, `duplicate`, `chain_mismatch` | `Accounts Payable` | `USDC Treasury` | the transfer's `amount_raw` (cash actually paid) | `USDC` |
+| `missing_invoice` | `Unapplied Payments` | `USDC Treasury` | the transfer's `amount_raw` | `USDC` |
+
+Account names are exact strings, matched case-sensitively by the scorer.
+
+**This is the convention `truth.json` already uses**, and it is adopted because of that, not instead of it. It is disclosed here because it was chosen after A's results were seen. Why that is not tuning to the answer key:
+
+- `truth.json`, the seed and every threshold are unchanged. Rule 7 holds.
+- It is one accounting convention, the same for every payment of an outcome. It encodes no per-payment answer: the right invoice, the outcome and the clause still have to be found by the approach.
+- It goes into the shared renderer that A, B and C all use, so it cannot favour one approach. The pre-registered comparison (B vs A on the abstain slice) is unaffected.
+- The alternative, a stricter treatment such as booking a duplicate as a vendor receivable, would mean changing `truth.json` after seeing results, which is forbidden.
+
+Known simplification, for the write-up: booking duplicates and overpayments to `Accounts Payable` leaves a debit balance on the vendor rather than a separate receivable. That is acceptable for a draft that a human must approve (P-8 routes every exception to approval) and is listed as a limitation.
+
 ### Truth record schema (`truth.json`)
 
 ```json
