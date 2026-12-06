@@ -66,15 +66,14 @@ keys (the scorer ignores extras); this is approach B's input.
   digits, legal-form tokens (`inc`, `llc`, `co`, ...) dropped, then compared by
   edit distance of at most 3. On this registry that pairs exactly
   VND-0001/0002, 0003/0004, 0005/0006 and 0007/0008.
-- **A5. Journal accounts and amount.** The spec names no accounts. Credit is
-  always `treasury_usdc` and the amount is always the transfer's `amount_raw`,
-  the cash that actually left. Debit: `accounts_payable` for `matched`,
-  `partial`, `overpayment` and `chain_mismatch`; `vendor_receivable` for
-  `duplicate` (the whole payment is a recovery); `suspense` for
-  `missing_invoice`. A one-line entry cannot split an overpayment into AP plus
-  a receivable, so overpayment debits AP and the excess is the approval
-  queue's job. If `truth.json` uses other names, every approach's wrong-entry
-  rate moves together, because all three use this renderer.
+- **A5. Journal accounts and amount: no longer an assumption.** Frozen by
+  the spec owner in `DECISIONS.md` s5.3 (7 Dec): credit `USDC Treasury`;
+  debit `Accounts Payable` for every outcome except `missing_invoice`, which
+  debits `Unapplied Payments`; amount is the transfer's `amount_raw` (cash
+  paid); currency `USDC`. Exact, case-sensitive strings. *Superseded:* the
+  first renderer (6 Dec) guessed `treasury_usdc` / `accounts_payable` /
+  `vendor_receivable` for duplicates / `suspense`, and all 66 drafts scored
+  wrong (README failure log). The amount basis was already right.
 - **A6. Classification order.** `duplicate` before `chain_mismatch` before the
   amount comparison.
 - **A7. Matched above 10,000 USDC cites P-8**, not P-7, because P-8 is the clause

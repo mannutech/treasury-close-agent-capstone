@@ -228,14 +228,19 @@ class Journal(unittest.TestCase):
     def test_entry_amount_is_the_cash_that_moved(self):
         t = transfer("0x1", "0xa1", 1_234_560_000, ts(5))
         e = render_entry("matched", t)
-        self.assertEqual(e.as_dict(), {"debit_account": "accounts_payable", "credit_account": "treasury_usdc",
+        self.assertEqual(e.as_dict(), {"debit_account": "Accounts Payable", "credit_account": "USDC Treasury",
                                        "amount_raw": 1_234_560_000, "currency": "USDC"})
         self.assertIs(type(e.amount_raw), int)
 
     def test_accounts_per_outcome(self):
         t = transfer("0x1", "0xa1", U, ts(5))
-        self.assertEqual(render_entry("duplicate", t).debit_account, "vendor_receivable")
-        self.assertEqual(render_entry("missing_invoice", t).debit_account, "suspense")
+        # DECISIONS.md s5.3, exact strings.
+        expected = {"matched": "Accounts Payable", "partial": "Accounts Payable", "overpayment": "Accounts Payable",
+                    "duplicate": "Accounts Payable", "chain_mismatch": "Accounts Payable",
+                    "missing_invoice": "Unapplied Payments"}
+        for outcome, debit in expected.items():
+            e = render_entry(outcome, t)
+            self.assertEqual((e.debit_account, e.credit_account, e.currency), (debit, "USDC Treasury", "USDC"), outcome)
         with self.assertRaises(ValueError):
             render_entry("refund", t)
 
@@ -276,14 +281,14 @@ class PredictionsContract(unittest.TestCase):
     def test_evidence_is_valid_against_matching_truth(self):
         def t(pid, inv, outcome, clause, debit, amount, abstain=False):
             return {"payment_id": pid, "invoice_id": inv, "outcome": outcome, "is_abstain_case": abstain,
-                    "expected_entry": {"debit_account": debit, "credit_account": "treasury_usdc",
+                    "expected_entry": {"debit_account": debit, "credit_account": "USDC Treasury",
                                        "amount_raw": amount, "currency": "USDC"},
                     "requires_approval": outcome != "matched", "policy_clause": clause, "seed_note": "fixture"}
         truth = [
-            t("0x1:0", "I1", "matched", "P-7", "accounts_payable", 500 * U),
-            t("0x2:0", "I1", "duplicate", "P-4", "vendor_receivable", 500 * U),
-            t("0x3:0", None, "missing_invoice", "P-6", "suspense", 70 * U),
-            t("0x4:0", "I9", "matched", "P-7", "accounts_payable", 90 * U, abstain=True),
+            t("0x1:0", "I1", "matched", "P-7", "Accounts Payable", 500 * U),
+            t("0x2:0", "I1", "duplicate", "P-4", "Accounts Payable", 500 * U),
+            t("0x3:0", None, "missing_invoice", "P-6", "Unapplied Payments", 70 * U),
+            t("0x4:0", "I9", "matched", "P-7", "Accounts Payable", 90 * U, abstain=True),
         ]
         result = scorer.score_run(truth, self.rows())
         overall = json.dumps(result["description"]["overall"], sort_keys=True)
