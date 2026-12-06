@@ -31,10 +31,12 @@ for i in 1 2 3 4 5; do .venv/bin/python -m backbone.run_a --out runs/a/$i.jsonl;
 
 ## Results so far
 
-### Approach A (rules only), 2026-12-06, scorer v1.1, 5 runs
+### Approach A (rules only), 2026-12-07, scorer v1.1, 5 runs
 
-A is deterministic: the five prediction files are byte-identical
-(sha1 `7513bf67…`), so every median equals its min and max.
+Current numbers. Renderer on the frozen account map (`DECISIONS.md` s5.3);
+matching rules unchanged since f0909ec. A is deterministic: the five
+prediction files are byte-identical (sha1 `81d21c44…`), so every median
+equals its min and max.
 
 **Headline, abstain slice (n = 41: 38 matched, 3 missing_invoice in truth)**
 
@@ -57,13 +59,26 @@ baseline B must beat.
 | coverage (decided) | 0.550 | 0.835 |
 | exact link | 0.550; **1.000 on decided** | 0.835; 1.000 on decided |
 | macro-F1 | 0.642 | 0.762 |
-| wrong-entry rate | **1.000** (66 / 66), unflagged wrong 43 | same |
+| wrong-entry rate | **0.000** (0 / 66), unflagged wrong 0 | same |
 | evidence validity | 1.000 (66 / 66, all three legs) | same |
 
-Every decision A made links the right invoice and has precision 1.000 in
-every class it predicts. Two gaps are logged below: all 66 drafted entries
-disagree with `expected_entry`, and 13 partial/overpayment payments that the
-generator considers unambiguous are abstained.
+Every decision A made links the right invoice, drafts the right entry and has
+precision 1.000 in every class it predicts. One gap remains, logged below: 13
+partial/overpayment payments that the generator considers unambiguous are
+abstained.
+
+### Superseded: approach A, 2026-12-06 (first renderer)
+
+Kept for the record. Same matching and the same decisions (headline,
+coverage, link, macro-F1 and evidence identical to the table above); only the
+entry accounts differed. Prediction files sha1 `7513bf67…`.
+
+| metric | overall (n = 120) | non-abstain cases (n = 79) |
+|---|---|---|
+| wrong-entry rate | 1.000 (66 / 66), unflagged wrong 43 | same |
+
+The renderer guessed account names before the spec named any; see the
+2026-12-06 and 2026-12-07 failure-log entries.
 
 ## Failure log
 
@@ -143,3 +158,12 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
   A's results were seen. It changes no truth, seed or threshold, encodes no
   per-payment answer, and applies to A, B and C alike. A must be re-run and
   re-scored after the renderer change, and the old A numbers are superseded.
+- **2026-12-07 (backbone A).** Moved the shared renderer to the frozen
+  account map (`DECISIONS.md` s5.3): only the account strings changed
+  (`USDC Treasury`, `Accounts Payable`, `Unapplied Payments`; duplicates now
+  debit `Accounts Payable`), and the amount basis and every matching rule stayed
+  the same. Re-ran A five times (byte-identical) and re-scored: wrong-entry
+  rate 1.000 → 0.000 (0 / 66), unflagged wrong 43 → 0; every other metric
+  unchanged. Nothing failed on this pass. One process snag: the uncommitted
+  `.venv` symlink from the first pass had been removed, so the venv was
+  re-linked for the run (not committed).

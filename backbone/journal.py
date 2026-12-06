@@ -6,8 +6,8 @@ model ever does arithmetic (PROBLEM_STATEMENT s5, s6). Integer base units only.
 
 The entry records the cash that actually left the treasury, so its amount is
 the transfer's ``amount_raw`` and its credit side is the treasury USDC
-account. The debit account depends on the outcome (assumption A5 in
-backbone/README.md; the spec does not name accounts).
+account. Accounts follow the frozen map in DECISIONS.md s5.3 (exact,
+case-sensitive strings).
 """
 
 from __future__ import annotations
@@ -18,16 +18,16 @@ from backbone.config import AUTO_DRAFT_LIMIT_RAW
 from data.schemas import Transfer
 
 CURRENCY = "USDC"
-TREASURY_ACCOUNT = "treasury_usdc"
+TREASURY_ACCOUNT = "USDC Treasury"
 
-# Debit account per predicted outcome. Credit is always the treasury.
+# Debit account per predicted outcome (DECISIONS.md s5.3). Credit is always the treasury.
 DEBIT_ACCOUNT: dict[str, str] = {
-    "matched": "accounts_payable",
-    "partial": "accounts_payable",
-    "chain_mismatch": "accounts_payable",
-    "overpayment": "accounts_payable",
-    "duplicate": "vendor_receivable",
-    "missing_invoice": "suspense",
+    "matched": "Accounts Payable",
+    "partial": "Accounts Payable",
+    "chain_mismatch": "Accounts Payable",
+    "overpayment": "Accounts Payable",
+    "duplicate": "Accounts Payable",
+    "missing_invoice": "Unapplied Payments",
 }
 
 OUTCOMES = tuple(DEBIT_ACCOUNT)
