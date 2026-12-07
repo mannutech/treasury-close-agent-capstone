@@ -1,0 +1,27 @@
+tests/test_parse_invoice.py
+  s_353fd2b27a4682::t_d9219bc38e1a1b 114,200
+  s_353fd2b27a4682::t_b503a7216a3204 22,255-294
+  s_353fd2b27a4682::t_b97091a43e23c5 295-296
+tools/parse_invoice.py
+  s_353fd2b27a4682::t_d9219bc38e1a1b 220
+tools/extract.py
+  s_353fd2b27a4682::t_d9219bc38e1a1b 1-63
+tools/README.md
+  s_353fd2b27a4682::t_21577a2f623c61 12,27,131-137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "09a66eb180511e777e5a3fab1593ad743107ba68",
+  "prompts": {},
+  "sessions": {
+    "s_353fd2b27a4682": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b9ea436e-214b-42d2-9257-ce6d7683866e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
