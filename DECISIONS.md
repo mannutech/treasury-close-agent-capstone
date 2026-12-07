@@ -114,6 +114,17 @@ Account names are exact strings, matched case-sensitively by the scorer.
 
 Known simplification, for the write-up: booking duplicates and overpayments to `Accounts Payable` leaves a debit balance on the vendor rather than a separate receivable. That is acceptable for a draft that a human must approve (P-8 routes every exception to approval) and is listed as a limitation.
 
+### 5.4 Invoice extraction — CLOSED (added 7 Dec)
+
+The spec required that extraction can fail and that B's agent sees only validated `parse_invoice` output, but did not say how `parse_invoice` works. Frozen by the spec owner on 7 Dec:
+
+- **`parse_invoice` is deterministic code:** `pypdf` text extraction plus rules, with no model call. Each field comes back as a value or as an explicit "unreadable" marker with a reason, never as a guess. Money is parsed to integer base units without floats.
+- **The system reads the PDFs.** `invoices.json` is the hidden structured record: only the scorer reads it, to grade per-field extraction accuracy by layout. A, B and C all consume `parse_invoice` output. A's first results, which read `invoices.json` directly, are therefore optimistic and will be re-run once `parse_invoice` exists.
+- **The parser's author does not open `data/generate.py`**, so the parser is written from the PDFs rather than from the generator's templates.
+- Invoice text is untrusted. Injected text can only become a field value or an unreadable marker.
+
+Why code and not a model: it keeps approach A a rules-only baseline with no model dependency; keeps the injection surface away from extraction (a model reading raw invoice text is where an attack would land, which is what dropping approach D avoided); is deterministic; and doesn't need the model key, so the tool layer can be built now. The model's work is in B, C, the second-model arm, the LLM judge and the injection tests. An LLM extractor may be added later as a measured side experiment (per-field accuracy and injection exposure against the code parser), never in the main pipeline.
+
 ### Truth record schema (`truth.json`)
 
 ```json
