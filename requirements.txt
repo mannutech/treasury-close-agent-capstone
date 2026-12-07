@@ -1,0 +1,7 @@
+# Runtime dependencies. Install into the repo's .venv:
+#   python3 -m venv .venv && .venv/bin/python -m pip install -r requirements.txt
+# Pinned to the versions the test suite was run with (7 Dec 2026).
+pydantic==2.14.4      # schemas at every boundary (DECISIONS s1)
+pypdf==7.2.0          # parse_invoice: PDF text layer (DECISIONS s5.4)
+reportlab==5.1.2      # data/generate.py: invoice PDFs
+openai==3.65.0        # approach B: OpenAI-compatible client (agent/approach_b.py)

@@ -20,11 +20,13 @@ rate no worse.** Overall figures are description, not the claim.
 | `eval/` | the scorer and the `predictions.jsonl` interface (`eval/README.md`) |
 | `backbone/` | approach A and the shared journal renderer (`backbone/README.md`) |
 | `tools/` | `parse_invoice`, the six tools, SQLite storage, the CLI approval queue (`tools/README.md`) |
+| `agent/` | approach B: the bounded agent loop over the rules' abstentions (`agent/approach_b.py`) |
 | `tests/` | stdlib `unittest`, hand-built fixtures, no network |
 
 ```
 .venv/bin/python -m data.generate                       # byte-deterministic
-.venv/bin/python -m unittest tests.test_scorer tests.test_backbone tests.test_parse_invoice tests.test_tools   # pytest is not installed
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m unittest tests.test_scorer tests.test_backbone tests.test_parse_invoice tests.test_tools tests.test_extraction tests.test_approach_b   # pytest is not installed
 tools/close run && tools/close queue          # then: close approve|reject <id> --as <name>, close report
 for i in 1 2 3 4 5; do .venv/bin/python -m backbone.run_a --out runs/a/$i.jsonl; done
 .venv/bin/python -m eval.scorer --truth data/out/truth.json \
@@ -81,6 +83,66 @@ entry accounts differed. Prediction files sha1 `7513bf67…`.
 
 The renderer guessed account names before the spec named any; see the
 2026-12-06 and 2026-12-07 failure-log entries.
+
+## Approach B (rules plus one agent), `agent/approach_b.py`
+
+A plain bounded loop over an OpenAI-compatible chat-completions client; Pydantic v2
+schemas on the model's response, every tool's arguments and result, the model's
+proposal and the predictions row. `close_b` ingests nothing itself: it parses the
+PDFs through the tool layer, matches with the backbone, drafts the rules'
+decisions exactly as `close run` does, and hands **only the abstentions** (63 on
+the generated data, 41 of them the headline slice) to the agent.
+
+```
+set -a; . ./.env; set +a          # the key reaches the client through the environment only
+.venv/bin/python -m agent.approach_b smoke --model gpt-6.2-sol            # ONE live call pair; do this first
+.venv/bin/python -m agent.approach_b run --db runs/b/1/close.db --out-dir runs/b/1 --model gpt-6.2-sol \
+    --price-in <micro-USD per 1M input tokens> --price-out <...> [--price-cached <...>] [--max-total-tokens N]
+.venv/bin/python -m agent.approach_b run --mock --db runs/b-mock/close.db --out-dir runs/b-mock   # offline, plumbing only
+```
+
+Outputs: `predictions.jsonl` (scorer v1.1 schema, all 120 payments), `metrics.jsonl`
+(per agent payment: prompt/completion/reasoning/cached tokens, cost in integer
+pico-USD, steps, tool calls, latency, and every model id the API returned next to
+the one requested), `summary.json` (totals, p50/p95 latency, escalation reasons).
+Rerunning on the same `--db` resumes; a finished close calls no model.
+
+| guarantee | how | tests (`tests/test_approach_b.py`) |
+|---|---|---|
+| agent sees only abstentions | `resolve` raises `NotAnAbstention` on a decided payment | `test_agent_only_receives_abstentions` |
+| **context contract**: no raw PDF text | invoices reach the model only as `tools.layer.model_view` of the validated parse, re-checked against a closed schema (vendor name must be a vault token); `ContextGuard` scans every outgoing message for any line-item description, unconsumed line or vault plaintext and fails closed (payment escalated, model not called); raw text is read only inside the guard (AST test) | `ContextContractTests` (7), on an invoice carrying injected text |
+| model never computes | read tools return deltas, tolerance, chain, window and day counts in integer base units; the proposal schema has no amount or account; the shared renderer drafts | `test_model_cannot_supply_an_amount`, `test_compare_tool_does_the_arithmetic` |
+| proposals are checked in code | clause must equal the rule engine's clause for the outcome and amount; outcome must agree with the computed comparison; invoice and cited tx must have been returned by a tool in this conversation; own tx cited; field names valid, none without an invoice. Rejections go back to the model | `ProposalTests` |
+| nothing posts, pays or approves | the model is offered 7 read tools; drafting and queueing happen only through `draft_journal_entry` / `queue_exception` after validation | `test_the_model_is_offered_read_tools_only` |
+| bounds | `max_steps` model calls and `max_tool_calls` per payment (then escalate), bounded API retries (then stop), optional token budget for the close | `BoundTests` |
+| checkpoints | the tool layer commits draft + audit + queue together; the agent's decision record and the checkpoint then commit together; resume skips finished payments | `ResumeTests` |
+
+All 22 deliberate mutations of `approach_b.py` (guard off, guard blind to either
+kind of raw text, closed schema off, clause/consistency/evidence checks off, caps
+off by one, checkpoint skip off, cost formula, returned-model logging, entry
+amount) are caught.
+
+Assumptions (stated, not silently guessed):
+
+- **B1. Model ids** are parameters (`--model`); defaults are the DECISIONS s2 pins,
+  `gpt-6.2-sol` for B and `gpt-6-luna` for the cheap arm (`CHEAP_MODEL`).
+- **B2. Prices are not in the repo.** Cost is computed only from prices passed on
+  the command line (integer micro-USD per 1M tokens); without them cost is
+  reported as `null` ("unpriced"), never 0. Fill them from the provider's price list
+  before a scored run.
+- **B3. Final answer through structured output** (`response_format` json_schema,
+  strict), evidence through tool calls, so every run exercises both features the
+  DECISIONS s2 smoke check must confirm.
+- **B4. Temperature 0** is sent by default (DECISIONS s8); `--temperature -1` omits it
+  for a model that rejects the parameter.
+- **B5. Escalation is an abstention.** A proposal the model escalates, or one that
+  hits a cap, is queued as an `agent_escalation` exception and written as an
+  abstained row: no answer, not a null answer.
+- **B6. A replay that reaches a different answer** supersedes the earlier draft
+  (one active draft, new version), the tool layer's existing rule.
+- **B7. Latency** uses a monotonic timer (`perf_counter_ns`), not the wall clock, and
+  lives in `metrics.jsonl` and the audit trail, never in `predictions.jsonl`, so
+  predictions stay byte-identical for identical model responses.
 
 ## Failure log
 
@@ -241,3 +303,25 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
   honest fix, if it is ever made, is to mark `line_items` unreadable on those
   invoices, which would turn 16 confident errors into 16 unreadables at the
   same accuracy.
+- **2026-12-07 (approach B).** All 36 first-draft tests of `agent/approach_b.py`
+  passed on the first run, so the loop was mutation-tested: 22 deliberate
+  breakages, 18 caught. Survivors: (1) dropping the closed schema on the invoice
+  view, masked because the content guard caught the same leak; (2) dropping the
+  "cite your own tx" check and (3) the "cited tx must have been returned by a tool"
+  check, because the one test fed proposals that broke both at once; (4) allowing
+  invoice field names on a `missing_invoice` proposal, never exercised. Pivot:
+  added a test whose leaking view adds a key holding no invoice text (only the
+  schema can stop it), split the tx test into one failure per check, and added a
+  `missing_invoice` proposal with fields. 22 of 22 caught.
+- **2026-12-07 (approach B).** `openai` was not installed and the repo had no
+  requirements file. Installed `openai` 3.65.0 into `.venv` and added
+  `requirements.txt` pinning the four runtime packages. The worktree again had no
+  `data/out/` and no `.venv`; regenerated the data and symlinked the venv. The
+  `.venv/` rule in `.gitignore` does not match a symlink, so the link shows as
+  untracked and was left out of the commit by hand.
+- **2026-12-07 (approach B).** Not yet run live. DECISIONS s2 requires the first
+  live call to confirm tool calling and structured output; `agent.approach_b
+  smoke` does exactly that and is waiting for the spec owner's go-ahead. The
+  offline mock run (`--mock`, which resolves only payees with no invoice at all
+  and escalates the rest) passes the scorer's schema; its numbers are plumbing,
+  not a result, and nothing was changed after seeing them.
