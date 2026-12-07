@@ -1,0 +1,27 @@
+tests/test_extraction.py
+  s_0c781aea3e87c2::t_c78fb0ff5c4964 1-231,241-361
+  s_0c781aea3e87c2::t_d546b37e5a7ee4 232-240
+eval/extraction.py
+  s_0c781aea3e87c2::t_09f3956bacc7ac 1-339
+README.md
+  s_0c781aea3e87c2::t_8dd2287ed7e0c5 179-194
+  s_0c781aea3e87c2::t_2728db9773bc1c 170-178
+eval/README.md
+  s_0c781aea3e87c2::t_2728db9773bc1c 133-216
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "10e5d0713f15edf713c5fc9d74b101803cbfea20",
+  "prompts": {},
+  "sessions": {
+    "s_0c781aea3e87c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a02534f-6e5c-49d7-9cc0-c4fa3733260c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
