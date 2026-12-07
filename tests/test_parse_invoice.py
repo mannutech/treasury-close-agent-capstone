@@ -19,6 +19,7 @@ from pathlib import Path
 from backbone.registry import VendorRegistry
 from data.schemas import Vendor
 from tools.layer import model_view
+from tools.extract import export, extraction_row
 from tools.money import parse_decimal_usdc, parse_words_usdc, words_to_int
 from tools.parse_invoice import FIELD_NAMES, parse_invoice, parse_lines
 
@@ -110,7 +111,7 @@ class StandardLayoutTests(unittest.TestCase):
         self.assertEqual(r.layout, "standard_invoice")
         self.assertEqual(r.invoice_id.value, "INV-0901")
         self.assertEqual(r.vendor_name.value, "Acme Widgets, Inc.")
-        self.assertEqual(r.vendor_address.value, "12 Long Road, Suite 4, Springfield, IL 62701, United States")
+        self.assertEqual(r.vendor_address.value, "12 Long Road\nSuite 4\nSpringfield, IL 62701\nUnited States")
         self.assertEqual(r.vendor_email.value, "billing@acme.example")
         self.assertEqual((r.issue_date.value, r.due_date.value), ("2026-10-03", "2026-10-24"))
         self.assertEqual(r.amount.value, 1_500 * U)
@@ -196,7 +197,7 @@ class BillingLayoutTests(unittest.TestCase):
         self.assertEqual(r.layout, "billing_statement")
         self.assertEqual(r.amount.value, 1_500 * U)
         self.assertEqual(r.vendor_name.value, "Acme Widgets")
-        self.assertEqual(r.vendor_address.value, "12 Long Road, Unit B, Springfield, IL 62701, United States")
+        self.assertEqual(r.vendor_address.value, "12 Long Road\nUnit B\nSpringfield, IL 62701\nUnited States")
         self.assertEqual(r.unconsumed_lines, [])
 
     def test_subtotal_mismatch_is_unreadable(self):
@@ -249,6 +250,48 @@ class FailureModeTests(unittest.TestCase):
             for f in FIELD_NAMES:
                 fv = r.field(f)
                 self.assertNotEqual(fv.value is None, fv.unreadable is None, f)
+
+
+class ExtractionExportTests(unittest.TestCase):
+    """The extractions.jsonl interface agreed with the scorer side."""
+
+    EXPECTED = {"invoice_id", "vendor_name", "vendor_address", "vendor_email", "issue_date", "due_date", "amount",
+                "currency", "chain", "pay_to_address", "line_items"}
+
+    def test_row_shape_and_types(self):
+        row = extraction_row(parse(std()))
+        self.assertEqual(row["source_file"], "fixture.pdf")
+        self.assertEqual(set(row["fields"]), self.EXPECTED)  # vendor_id is not printed, so not exported
+        f = {k: v["value"] for k, v in row["fields"].items()}
+        self.assertIs(type(f["amount"]), int)
+        self.assertIs(type(f["chain"]), int)
+        self.assertEqual(f["vendor_address"], "12 Long Road\nSuite 4\nSpringfield, IL 62701\nUnited States")
+        self.assertEqual(f["line_items"][0], {"description": "Widget service", "quantity": 2,
+                                              "unit_amount_raw": 100_250_000, "line_total_raw": 200_500_000})
+
+    def test_unreadable_is_a_reason_never_a_value(self):
+        row = extraction_row(parse(std(total="Total due 1,600.00 USDC")))
+        self.assertEqual(set(row["fields"]["amount"]), {"unreadable"})
+        self.assertIsInstance(row["fields"]["amount"]["unreadable"], str)
+        for v in row["fields"].values():
+            self.assertEqual(len(v), 1)
+
+    @unittest.skipUnless(HAVE_DATA, "data/out not generated")
+    def test_export_is_sorted_complete_and_byte_deterministic(self):
+        with tempfile.TemporaryDirectory() as d:
+            a, b = Path(d) / "a.jsonl", Path(d) / "b.jsonl"
+            self.assertEqual(export(DATA / "invoices", a), 120)
+            export(DATA / "invoices", b)
+            self.assertEqual(a.read_bytes(), b.read_bytes())
+            rows = [json.loads(l) for l in a.read_text().splitlines()]
+        names = [r["source_file"] for r in rows]
+        self.assertEqual(names, sorted(names))
+        self.assertEqual(len(set(names)), 120)
+        for r in rows:
+            self.assertTrue(set(r["fields"]) <= self.EXPECTED)
+            amt = r["fields"]["amount"]
+            if "value" in amt:
+                self.assertIs(type(amt["value"]), int)
 
 
 @unittest.skipUnless(HAVE_DATA, "data/out not generated")

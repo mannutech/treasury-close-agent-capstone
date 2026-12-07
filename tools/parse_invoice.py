@@ -217,7 +217,7 @@ def _vendor_block(page: _Page, lo: int, hi: int, name_prefix: str | None = None)
     if name.ok and not re.search(r"[A-Za-z]", name.value):
         name = bad("vendor name has no letters")
     addr_lines = [page.lines[i] for i in range(lo + 1, e)]
-    address = ok(", ".join(addr_lines)) if addr_lines else bad("no address lines between name and email")
+    address = ok("\n".join(addr_lines)) if addr_lines else bad("no address lines between name and email")
     page.used.update(range(lo, e + 1))
     return name, address, ok(page.lines[e].lower())
 

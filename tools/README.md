@@ -9,6 +9,7 @@ for both names).
 | module | role |
 |---|---|
 | `parse_invoice.py` | deterministic PDF text extraction plus rules; every field is a value or `Unreadable(reason)` |
+| `extract.py` | writes `extractions.jsonl` (plaintext field values) for the scorer's per-field grading |
 | `money.py` | `"1,234.56"` and `"FIVE THOUSAND ... AND 00/100"` to integer raw units, no floats |
 | `storage.py` | SQLite schema, transactions, transfer dedup, fail points for crash tests |
 | `pii.py` | vault tokens for vendor name, address and email; the model-boundary check; log scrubber |
@@ -23,6 +24,7 @@ tools/close queue [--all]
 tools/close approve <queue_id> --as <name>
 tools/close reject  <queue_id> --as <name>
 tools/close report
+.venv/bin/python -m tools.extract --pdf-dir data/out/invoices --out runs/extract/extractions.jsonl
 .venv/bin/python -m unittest tests.test_scorer tests.test_backbone tests.test_parse_invoice tests.test_tools
 ```
 
@@ -126,10 +128,13 @@ rate 0.000 (57 drafted), link on decided 1.000, evidence validity 1.000, overall
   `invoice_unreadable_for_payee`, because a missing invoice could otherwise produce a wrong
   `missing_invoice` or a wrong link. This is a tool-layer filter on backbone output; the
   backbone's logic is unchanged.
-- **T3. Field formats** (the scorer's per-field comparison will need to know): address lines
-  joined with `", "`, country included; vendor name as printed minus a trailing comma;
-  email and addresses lower-cased; dates ISO; amount in raw units; chain as the integer
-  `chain_id`.
+- **T3. Field formats**, as exported by `tools.extract` in the shape the scorer side asked
+  for (7 Dec): address lines joined with `"\n"`, country line included; vendor name as
+  printed except that a trailing comma is dropped (e.g. `Cedar Pine Studios,`); email and
+  addresses lower-cased; dates ISO; amount in raw units; chain as the integer `chain_id`;
+  billing-statement "Additional charge" lines are line items with quantity 1. `vendor_id`
+  is not printed on the PDFs and is not exported. The export is plaintext, for the grader,
+  never for a model.
 - **T4. Bill-to name.** `TREASURY_ENTITY_NAME = "Northwind Treasury Co"` is our own entity.
   On the billing layout the text layer prints it on the vendor-name line; it is stripped,
   and if the line does not start with it the name is unreadable.
