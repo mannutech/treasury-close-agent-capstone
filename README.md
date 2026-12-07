@@ -167,3 +167,28 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
   unchanged. Nothing failed on this pass. One process snag: the uncommitted
   `.venv` symlink from the first pass had been removed, so the venv was
   re-linked for the run (not committed).
+- **2026-12-07 (scorer, extraction).** Added `eval/extraction.py`, which grades
+  `parse_invoice` per field and per layout against the hidden invoice record
+  (DECISIONS s5.4), with 35 hand-built tests. First mutation pass: 17 of 18
+  deliberate breakages caught. A scorer that quietly forgave vendor-name
+  variants (an added "LLC", a plural) passed every test, because every
+  fixture name ended in ", Inc.". Pivot: added a bare-name fixture
+  ("Red Fox Tooling" against "… LLC", "Toolings", "… Inc"); all 18 now
+  caught. Checked on the real data with an oracle extraction (120/120
+  correct) and by layout detection (47 / 37 / 36).
+- **2026-12-07 (scorer, extraction; first real run).** Scored `parse_invoice`
+  (Session 4 branch, commit 09a66eb, `tools.extract`) with `eval/extraction.py`.
+  10 of 11 fields are correct on all 120 invoices, including `amount`.
+  `line_items` is correct on 104 / 120, with **16 confident errors, all on
+  billing statements** (20 / 36 correct there; the other two layouts are
+  perfect). No field was marked unreadable. Cause, confirmed from the PDF text
+  alone: an "Additional charge: <description> <total>" line prints no quantity
+  or unit price, and the parser filled in quantity 1 and unit = total instead
+  of reporting the line as unreadable, which goes against DECISIONS s5.4's
+  "never a guessed value". Totals still sum correctly, so matching and journal
+  amounts are unaffected; only line-item detail is fabricated. **Decision (spec
+  owner): kept as a reported finding, not fixed.** It is evidence that
+  extraction can fail and that the scorer catches confident errors. The
+  honest fix, if it is ever made, is to mark `line_items` unreadable on those
+  invoices, which would turn 16 confident errors into 16 unreadables at the
+  same accuracy.

@@ -130,6 +130,90 @@ the order of rows in a predictions file does not matter.
 - The explanation judge and the safety, efficiency and PII metrics are out of
   scope here (separate components).
 
+## Extraction scoring: `eval/extraction.py`
+
+A second, separate scorer grades `parse_invoice` field by field against the
+hidden invoice record (`data/out/invoices.json`), which the system under test
+never reads (DECISIONS s5.4). Written by the scorer author, not by the parser's
+author, from PROBLEM_STATEMENT s3.2, with hand-built fixtures
+(`tests/test_extraction.py`).
+
+### extractions.jsonl
+
+One object per PDF:
+
+```json
+{"source_file": "INV-0042.pdf", "fields": {"amount": {"value": 2750000000}, "vendor_name": {"unreadable": "name split across columns"}}}
+```
+
+- `source_file` is the bare PDF file name. Its stem is the `invoice_id` of the
+  hidden record it is graded against.
+- Each field is either `{"value": v}` or `{"unreadable": "<reason>"}`. A field
+  that is left out counts as **missing**.
+- Graded fields and types: `invoice_id`, `vendor_name`, `vendor_address`
+  (lines joined with `\n`), `vendor_email`, `issue_date` and `due_date`
+  (`YYYY-MM-DD`) and `currency` are strings; `amount` (USDC base units) and
+  `chain` (chain id) are integers; `line_items` is a list of
+  `{description: str, quantity: int, unit_amount_raw: int, line_total_raw: int}`.
+  A float or bool where an integer belongs is a schema error.
+- `vendor_id` is allowed and ignored: it is the registry id, which no invoice
+  prints. Any other unknown field name is a schema error (exit code 2), so a
+  typo can't silently count as missing.
+
+### Buckets and metrics
+
+Every graded field of every invoice lands in exactly one bucket: **correct**,
+**wrong** (a confident error), **unreadable** or **missing**. They are never
+merged, because a confident wrong value is worse than an honest "unreadable":
+the first flows downstream, while the second is routed to a human.
+
+| metric | definition |
+|---|---|
+| `accuracy` | correct / all invoices in the block. Unreadable and missing are misses |
+| `confident_error_rate` | wrong / (correct + wrong): how often a value the parser *did* commit to is wrong. `n/a` when nothing was read |
+| `invoices_all_correct` | invoices with every graded field correct |
+| `invoices_with_confident_error` | invoices with at least one wrong field |
+
+Reported overall and by layout. The layout is named from the first text line
+of each PDF (`INVOICE …` → `invoice`, `COMMERCIAL INVOICE` →
+`commercial_invoice`, `BILLING STATEMENT` → `billing_statement`, otherwise
+`unknown`). This is the scorer's own rule, not the parser's claim. On the
+generated set that gives 47 / 37 / 36.
+
+### Comparison rules (assumptions, stated rather than guessed)
+
+1. `invoice_id`, `currency`, both dates, `amount` and `chain` are exact. `USD`
+   is not `USDC`.
+2. `vendor_name`: case, runs of whitespace and leading or trailing `,` and `.`
+   are ignored. **Spelling is not**: `LLC` for `Inc.`, a dropped suffix or a
+   plural is wrong. Name variants against the registry are a deliberate test
+   of the layouts, and folding them would hide exactly that.
+3. `vendor_address`: compared as its ordered parts after splitting on newlines
+   and commas, ignoring case and spacing. Joining lines with `, ` is fine;
+   dropping or reordering a line is wrong.
+4. `vendor_email` ignores case; `pay_to_address` ignores hex case. The
+   treasury's own bill-to address printed on the invoice is a decoy, and
+   extracting it is wrong.
+5. `line_items` are compared as a multiset of (description ignoring case and
+   spacing, quantity, unit amount, line total), in any order. Duplicates are
+   not collapsed. One wrong total, or a missing or extra line, makes the whole
+   field wrong.
+
+### Usage
+
+```
+python -m eval.extraction --invoices data/out/invoices.json \
+    --extractions runs/extract/extractions.jsonl \
+    --pdf-dir data/out/invoices --out runs/extract/result.json
+
+python -m unittest tests.test_extraction -v
+```
+
+Checked against the real data: an "oracle" extraction copied from the hidden
+record scores 120/120 with no confident errors, and the layouts detect as
+47 / 37 / 36. Not scored here: the adversarial invoices. Injection success is
+measured on routing and tool arguments by the injection harness.
+
 ## Failure log entries (for the top-level README, which does not exist yet)
 
 - **2026-11-29.** First draft of the multi-run tests could not tell a median from
