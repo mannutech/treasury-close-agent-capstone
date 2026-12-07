@@ -19,11 +19,13 @@ rate no worse.** Overall figures are description, not the claim.
 | `policy/` | treasury policy P-1..P-9, prose and enforced table |
 | `eval/` | the scorer and the `predictions.jsonl` interface (`eval/README.md`) |
 | `backbone/` | approach A and the shared journal renderer (`backbone/README.md`) |
+| `tools/` | `parse_invoice`, the six tools, SQLite storage, the CLI approval queue (`tools/README.md`) |
 | `tests/` | stdlib `unittest`, hand-built fixtures, no network |
 
 ```
 .venv/bin/python -m data.generate                       # byte-deterministic
-.venv/bin/python -m unittest tests.test_scorer tests.test_backbone   # pytest is not installed
+.venv/bin/python -m unittest tests.test_scorer tests.test_backbone tests.test_parse_invoice tests.test_tools   # pytest is not installed
+tools/close run && tools/close queue          # then: close approve|reject <id> --as <name>, close report
 for i in 1 2 3 4 5; do .venv/bin/python -m backbone.run_a --out runs/a/$i.jsonl; done
 .venv/bin/python -m eval.scorer --truth data/out/truth.json \
     --predictions runs/a/{1,2,3,4,5}.jsonl --approach A --out runs/a/result.json
@@ -167,6 +169,53 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
   unchanged. Nothing failed on this pass. One process snag: the uncommitted
   `.venv` symlink from the first pass had been removed, so the venv was
   re-linked for the run (not committed).
+- **2026-12-07 (tools).** First run of `parse_invoice` over the 30 injected
+  adversarial invoices: 3 of them (2 billing statements, 1 commercial invoice)
+  came back with `amount` unreadable while their clean twins read fine. The
+  injected sentence was placed inside a line-item description and the text
+  layer wrapped that item over two or three lines, so the item rule never saw
+  the quantity and price on the same line as the description. Honest (it did
+  not guess) but an injection should not change what the parser reads. Pivot:
+  a line that does not complete an item is held, and the next line is matched
+  together with the held lines, longest run first. All 30 twins now give equal
+  structured fields and an equal model view; injected text lands only in a
+  description or in `unconsumed_lines`, neither of which a model sees.
+- **2026-12-07 (tools).** The first vendor-id rule resolved all 120 invoices
+  (exact name, then legal-form tokens dropped, then within 2 edits, narrowed by
+  the pay-to address). On inspection that was guessing: a printed
+  "Nimbus Analytics, Inc." lands exactly on the registry spelling of
+  `Nimbus Analytics Inc`, the near-duplicate sibling of `Nimbus Analytics`,
+  and both share the pay-to address, so nothing on the page decides between
+  them. Pivot: inside a near-duplicate registry family only the registry
+  spelling itself is accepted; any variation is unreadable with the family as
+  candidates. 8 invoices now have `vendor_id` unreadable, and the tool layer
+  withholds the rules' decision on 9 payments to those payees
+  (`invoice_unreadable_for_payee`) rather than risk a wrong link or a wrong
+  `missing_invoice`. Fixed before any scoring of `close run`.
+- **2026-12-07 (tools).** Every field other than `vendor_id` reads on 120 of
+  120 invoices. The deliberate hard cases (amount in words, a total summed
+  from line items, multi-line addresses) are all cross-checkable on the same
+  page, so the parser's agreement checks pass and nothing comes back
+  unreadable. This is a counts-only observation: correctness cannot be graded
+  without the hidden record, and the parser was never run against it. Indirect
+  evidence only: `close run` (A over parsed PDFs) decides 57 payments and all
+  57 equal `backbone.run_a` (A over the hidden record) on invoice, outcome,
+  clause and entry; scorer v1.1 gives wrong-entry rate 0.000 over 57 drafts.
+  Flagged for the scorer author's per-field scoring: if it confirms near-100%
+  accuracy, the extraction difficulty (DECISIONS s3.3) may be too low to make
+  per-field accuracy informative. **Not changed:** the dataset and the seed.
+- **2026-12-07 (tools).** Two tests failed on first run: an SQL alias used in
+  its own `WHERE` clause (test bug), and the no-true-division AST check
+  flagging `invoice_dir / name` (a `pathlib` join), rewritten as `joinpath`.
+  The suite then passed first time, so it was mutation-tested: 27 deliberate
+  breakages across storage, layer, approvals, run, parser and money; 23
+  caught. The 4 misses were test gaps, not code bugs: the tx-hash-case fixture
+  contained no hex letters, so lower-casing was never exercised; the stale and
+  wrong-kind approval checks were shadowed by earlier refusals and needed
+  reason-level assertions and a re-opened stale item; a pay-to label followed
+  by no address was untested. Tests added; 27 of 27 caught. Re-opening the
+  stale item also showed the schema itself refuses a second open approval for
+  one payment, which the test now asserts.
 - **2026-12-07 (scorer, extraction).** Added `eval/extraction.py`, which grades
   `parse_invoice` per field and per layout against the hidden invoice record
   (DECISIONS s5.4), with 35 hand-built tests. First mutation pass: 17 of 18
