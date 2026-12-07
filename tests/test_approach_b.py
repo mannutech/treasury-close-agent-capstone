@@ -10,11 +10,14 @@ Run: .venv/bin/python -m unittest tests.test_approach_b -v
 from __future__ import annotations
 
 import ast
+import contextlib
 import copy
+import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from agent import approach_b as b
 from eval.scorer import _validate_predictions, load_predictions
@@ -646,6 +649,29 @@ class SmokeTests(unittest.TestCase):
         r = b.smoke_check(client, MODEL)
         self.assertFalse(r.tool_calling_ok)
         self.assertFalse(r.structured_output_ok)
+
+    def test_smoke_reports_the_api_reason_without_any_key(self):
+        class Rejecting:
+            class chat:
+                class completions:
+                    @staticmethod
+                    def create(**kw):
+                        raise ValueError("Unsupported value: 'temperature' for key sk-proj-AbC123xyz_9")
+        r = b.smoke_check(Rejecting(), MODEL)
+        joined = " ".join(r.detail)
+        self.assertIn("Unsupported value: 'temperature'", joined)
+        self.assertNotIn("AbC123xyz", joined)
+
+    def test_smoke_cli_accepts_temperature_flag(self):
+        seen = {}
+        def fake_smoke(client, model, temperature=0):
+            seen["temperature"] = temperature
+            return b.SmokeResult(tool_calling_ok=True, structured_output_ok=True, models_returned=[], detail=[])
+        with mock.patch.object(b, "_openai_client", lambda: object()), \
+             mock.patch.object(b, "smoke_check", fake_smoke), \
+             contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(b.main(["smoke", "--model", MODEL, "--temperature", "-1"]), 0)
+        self.assertIsNone(seen["temperature"])
 
 
 # ============================================================================ hygiene

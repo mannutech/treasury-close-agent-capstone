@@ -325,3 +325,10 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
   offline mock run (`--mock`, which resolves only payees with no invoice at all
   and escalates the rest) passes the scorer's schema; its numbers are plumbing,
   not a result, and nothing was changed after seeing them.
+- **2026-12-07 (approach B, first live smoke).** The first `smoke --model
+  gpt-6.2-sol` failed both checks with `BadRequestError`, and the output named
+  only the exception type, so the cause could not be read. The documented
+  `--temperature -1` fallback existed only on `run`, not on `smoke`. Changed:
+  `smoke` now takes `--temperature`, and a failed check reports the API's own
+  message with any `sk-…` token masked (two new tests; dropping the mask is
+  caught). The cause of the rejection is still to be confirmed by a rerun.

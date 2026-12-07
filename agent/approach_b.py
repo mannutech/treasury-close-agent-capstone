@@ -1189,6 +1189,14 @@ class _SmokeAnswer(BaseModel):
     word: str
 
 
+_SECRET_RE = re.compile(r"sk-[A-Za-z0-9_\-*]+")
+
+
+def _api_reason(exc: Exception) -> str:
+    """The API's own reason, so a failed smoke check says why; any key-like token is masked."""
+    return f"{type(exc).__name__}: {_SECRET_RE.sub('sk-***', str(exc))[:400]}"
+
+
 def smoke_check(client: Any, model: str, temperature: int | None = 0) -> SmokeResult:
     """Two tiny calls: one must call a tool, one must return schema-valid JSON (DECISIONS s2)."""
     returned: list[str] = []
@@ -1209,7 +1217,7 @@ def smoke_check(client: Any, model: str, temperature: int | None = 0) -> SmokeRe
                 tool_ok = True
         detail.append("tool call: ok" if tool_ok else "tool call: no echo_check call with word=ping")
     except Exception as exc:
-        detail.append(f"tool call: {type(exc).__name__}")
+        detail.append(f"tool call: {_api_reason(exc)}")
     struct_ok = False
     schema = {"type": "json_schema", "json_schema": {"name": "smoke", "strict": True, "schema": {
         "type": "object", "properties": {"ok": {"type": "boolean"}, "word": {"type": "string"}},
@@ -1223,7 +1231,7 @@ def smoke_check(client: Any, model: str, temperature: int | None = 0) -> SmokeRe
         struct_ok = ans.ok and ans.word == "ping"
         detail.append("structured output: ok" if struct_ok else "structured output: wrong values")
     except Exception as exc:
-        detail.append(f"structured output: {type(exc).__name__}")
+        detail.append(f"structured output: {_api_reason(exc)}")
     return SmokeResult(tool_calling_ok=tool_ok, structured_output_ok=struct_ok,
                        models_returned=sorted(set(returned)), detail=detail)
 
@@ -1307,11 +1315,12 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--price-cached", type=int, default=None, help="cached input price, micro-USD per 1M tokens")
     smoke = sub.add_parser("smoke", help="ONE live call pair: confirm tool calling and structured output")
     smoke.add_argument("--model", default=DEFAULT_MODEL)
+    smoke.add_argument("--temperature", type=int, default=0, help="integer; pass -1 to omit it from requests")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
 
     if args.cmd == "smoke":
-        r = smoke_check(_openai_client(), args.model)
+        r = smoke_check(_openai_client(), args.model, None if args.temperature < 0 else args.temperature)
         print(r.model_dump_json(indent=2))
         return 0 if (r.tool_calling_ok and r.structured_output_ok) else 1
 
