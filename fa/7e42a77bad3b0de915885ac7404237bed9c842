@@ -1,0 +1,19 @@
+README.md
+  s_353fd2b27a4682::t_79e666d1ce5bed 22,27-28,172-219
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fa7e42a77bad3b0de915885ac7404237bed9c842",
+  "prompts": {},
+  "sessions": {
+    "s_353fd2b27a4682": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b9ea436e-214b-42d2-9257-ce6d7683866e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
