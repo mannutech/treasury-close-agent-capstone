@@ -1,0 +1,51 @@
+tools/cli.py
+  s_0c781aea3e87c2::t_9c41d955038c74 1-160
+tests/test_tools.py
+  s_0c781aea3e87c2::t_9c41d955038c74 1-706
+tools/README.md
+  s_0c781aea3e87c2::t_9c41d955038c74 1-164
+tests/test_parse_invoice.py
+  s_0c781aea3e87c2::t_9c41d955038c74 1-336
+tools/close
+  s_0c781aea3e87c2::t_9c41d955038c74 1-3
+tools/extract.py
+  s_0c781aea3e87c2::t_9c41d955038c74 1-63
+tools/__main__.py
+  s_0c781aea3e87c2::t_9c41d955038c74 1-5
+tools/pii.py
+  s_0c781aea3e87c2::t_9c41d955038c74 1-90
+tools/parse_invoice.py
+  s_0c781aea3e87c2::t_9c41d955038c74 1-555
+README.md
+  s_0c781aea3e87c2::t_9c41d955038c74 22,27-28,172-218
+tools/storage.py
+  s_0c781aea3e87c2::t_9c41d955038c74 1-242
+tools/__init__.py
+  s_0c781aea3e87c2::t_9c41d955038c74 1
+tools/clock.py
+  s_0c781aea3e87c2::t_9c41d955038c74 1-32
+tools/approvals.py
+  s_0c781aea3e87c2::t_9c41d955038c74 1-95
+tools/layer.py
+  s_0c781aea3e87c2::t_9c41d955038c74 1-517
+tools/money.py
+  s_0c781aea3e87c2::t_9c41d955038c74 1-75
+tools/run.py
+  s_0c781aea3e87c2::t_9c41d955038c74 1-105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "aaa16da0e5fedc0cb9f5a7afa8e6ed008505b5f0",
+  "prompts": {},
+  "sessions": {
+    "s_0c781aea3e87c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a02534f-6e5c-49d7-9cc0-c4fa3733260c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
