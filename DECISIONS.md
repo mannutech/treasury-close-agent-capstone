@@ -201,6 +201,11 @@ Judge every exception explanation. Hand-label 20 at random and report raw agreem
 - Data seed fixed; the only variance source is model nondeterminism, and the README says so.
 - Approaches A, B and C run on identical inputs from the same generated dataset.
 
+**Amended 10 Dec (spec owner, time):** The final report uses **three runs per approach**, not five, with the median and min–max range as before. B takes about 11 minutes per run (63 agent payments, one at a time). Five runs of B and C would not fit before the deadline alongside the safety evaluation, which is never cut (section 15).
+- This was decided on wall-clock time, after B's first run had finished. It was not decided on any score, and no score had been looked at yet.
+- A's runs 4 and 5 exist and were identical to runs 1–3, but they are left out so every arm reports over the same three runs.
+- Three runs make the reported range less informative about model variance, and the report says so.
+
 ## 9. Second model — CLOSED
 
 The cheap model runs on **approach B only**, same data, reported as a cost versus accuracy trade-off. Not on every approach; the time is better spent elsewhere.

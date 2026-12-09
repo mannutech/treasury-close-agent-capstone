@@ -532,3 +532,8 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
   arrived. Changed: `_openai_client` takes a timeout. C and the runner's C
   client use 900 s (`C_CLIENT_TIMEOUT_S`), and B keeps 120 s. One new test
   was added, and pointing C back at the shared client is caught.
+- **2026-12-10 (run protocol).** B's live runs took about 11 minutes each, so
+  five runs per arm would not fit before the deadline. Pivot (spec owner,
+  DECISIONS 8 amendment): three runs per arm, run with `--runs 3`. The
+  runner's floor of two runs is unchanged, and A's identical runs 4 and 5 are
+  left out of the report.
