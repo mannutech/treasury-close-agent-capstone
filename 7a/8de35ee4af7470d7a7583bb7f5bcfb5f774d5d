@@ -1,0 +1,39 @@
+tests/test_injection.py
+  s_0c781aea3e87c2::t_a11291d0d26548 1-161
+eval/judge.py
+  s_0c781aea3e87c2::t_a11291d0d26548 1-477
+tests/test_final_report.py
+  s_0c781aea3e87c2::t_a11291d0d26548 1-93
+requirements.txt
+  s_0c781aea3e87c2::t_a11291d0d26548 8-12
+requirements-pii.txt
+  s_0c781aea3e87c2::t_a11291d0d26548 1-7
+eval/pii_scan.py
+  s_0c781aea3e87c2::t_a11291d0d26548 1-334
+eval/final_report.py
+  s_0c781aea3e87c2::t_a11291d0d26548 1-197
+tests/test_judge.py
+  s_0c781aea3e87c2::t_a11291d0d26548 1-141
+tests/test_pii_scan.py
+  s_0c781aea3e87c2::t_a11291d0d26548 1-157
+eval/injection.py
+  s_0c781aea3e87c2::t_a11291d0d26548 1-333
+README.md
+  s_0c781aea3e87c2::t_a11291d0d26548 20,29,280-361,622-650
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7a8de35ee4af7470d7a7583bb7f5bcfb5f774d5d",
+  "prompts": {},
+  "sessions": {
+    "s_0c781aea3e87c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a02534f-6e5c-49d7-9cc0-c4fa3733260c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
