@@ -171,7 +171,8 @@ def _exec_b(arm: Arm, run_no: int, run_dir: Path, ctx: Context) -> dict:
                         run_id=f"{arm.label}-{run_no}", invoice_dir=ctx.data_dir / "invoices",
                         max_total_tokens=ctx.b_max_total_tokens, max_api_retries=ctx.max_api_retries,
                         temperature=ctx.temperature, reasoning_effort=ctx.reasoning_effort,
-                        price=ctx.prices.get(arm.model))
+                        price=ctx.prices.get(arm.model),
+                        progress=lambda line: print(f"[{arm.label}] run {run_no} {line}", file=sys.stderr, flush=True))
     finally:
         store.close()
     b.write_outputs(out, run_dir)

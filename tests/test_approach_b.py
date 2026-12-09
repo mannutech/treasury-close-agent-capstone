@@ -562,6 +562,26 @@ class LoggingTests(EnvCase):
         self.env.agent(client, reasoning_effort="none").resolve(self.env.decision(P_AMBIG))
         self.assertEqual(client.calls[0]["reasoning_effort"], "none")
 
+    def test_close_reports_progress_per_agent_payment(self):
+        lines = []
+        self.env.close_b(MockClient(brain=good_brain), progress=lines.append)
+        self.assertTrue(lines[0].startswith("agent: 2 abstentions, 0 already done"), lines[0])
+        self.assertEqual([l.split()[1] for l in lines[1:]], ["1/2", "2/2"])
+        resumed = []
+        self.env.close_b(MockClient(brain=good_brain), progress=resumed.append)
+        self.assertEqual(resumed, ["agent: 2 abstentions, 2 already done (resumed), 0 to go"])
+
+    def test_live_client_has_a_request_timeout(self):
+        import os, openai
+        seen = {}
+        class Fake:
+            def __init__(self, **kw):
+                seen.update(kw)
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "test-not-a-key"}), mock.patch.object(openai, "OpenAI", Fake):
+            b._openai_client()
+        self.assertEqual(seen.get("timeout"), b.CLIENT_TIMEOUT_S)
+        self.assertLessEqual(b.CLIENT_TIMEOUT_S, 300)
+
     def test_close_summary_and_logs_are_written_and_pii_free(self):
         out = self.env.close_b(MockClient(brain=good_brain), price=PRICE)
         d = Path(self.env.dir.name)

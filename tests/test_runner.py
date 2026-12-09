@@ -249,6 +249,7 @@ class RunAllTests(Case):
             summary = {}
         def fake_close_b(*a, **kw):
             got["b"] = kw.get("reasoning_effort")
+            got["b_progress"] = callable(kw.get("progress"))
             return Out()
         def fake_run_once(*a, **kw):
             got["c"] = kw.get("reasoning_effort")
@@ -262,7 +263,7 @@ class RunAllTests(Case):
             (self.fx.out / "c").mkdir(parents=True)
             r._exec_b(arm_b, 1, self.fx.out / "b", ctx)
             r._exec_c(arm_c, 1, self.fx.out / "c", ctx)
-        self.assertEqual(got, {"b": "none", "c": "none"})
+        self.assertEqual(got, {"b": "none", "c": "none", "b_progress": True})
 
     def test_finished_runs_are_reused_and_a_failure_stops_the_arm(self):
         fake = FakeExecutors(fail_on=("C", 3))

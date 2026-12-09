@@ -71,6 +71,7 @@ from tools.storage import Store, dumps
 log = logging.getLogger("agent.b")
 
 ACTOR = "agent:B"
+CLIENT_TIMEOUT_S = 120  # seconds per request
 DEFAULT_MODEL = "gpt-6-luna"       # DECISIONS 2.1: B and C (gpt-6.2-sol cannot call tools on chat completions)
 
 OutcomeName = Literal["matched", "partial", "duplicate", "overpayment", "chain_mismatch", "missing_invoice"]
@@ -1049,7 +1050,8 @@ class CloseB:
 
 
 def close_b(store: Store, registry: VendorRegistry, client: Any, model: str = DEFAULT_MODEL, *, run_id: str = "B",
-            invoice_dir: Path | None = None, max_total_tokens: int | None = None, **agent_kw) -> CloseB:
+            invoice_dir: Path | None = None, max_total_tokens: int | None = None,
+            progress: Callable[[str], None] | None = None, **agent_kw) -> CloseB:
     """The close with approach B over transfers already ingested into ``store``.
 
     Parses the invoice PDFs if ``invoice_dir`` is given (otherwise the store
@@ -1067,6 +1069,10 @@ def close_b(store: Store, registry: VendorRegistry, client: Any, model: str = DE
     agent = ApproachB(agent_layer, client, model, **agent_kw)
     agent._decisions = {d.payment_id: d for d in decisions}
     used = sum(m.total_tokens for m in _recorded(store, run_id)[1].values())
+    todo = [d for d in decisions if d.abstained]
+    done = sum(store.checkpoint_done(run_id, d.payment_id) for d in todo)
+    if progress is not None:
+        progress(f"agent: {len(todo)} abstentions, {done} already done (resumed), {len(todo) - done} to go")
     for d in decisions:
         if not d.abstained:
             process_payment(rules, run_id, d, rules_proposer)
@@ -1078,6 +1084,11 @@ def close_b(store: Store, registry: VendorRegistry, client: Any, model: str = DE
         res = agent.process(d, run_id)
         if res is not None:
             used += res.metrics.total_tokens
+            done += 1
+            if progress is not None:
+                m = res.metrics
+                progress(f"agent: {done}/{len(todo)} {d.payment_id} {res.proposal.decision} "
+                         f"({m.steps} steps, {m.latency_ns // 1_000_000} ms, {m.total_tokens} tokens)")
     rows_by_agent, metrics = _recorded(store, run_id)
     by_pid = {_pid(t): t for t in store.transfers()}
     rows = []
@@ -1297,7 +1308,9 @@ def _openai_client():
         raise SystemExit("OPENAI_API_KEY is not set in the environment. Export it from your shell "
                          "(for example: set -a; . ./.env; set +a). This program never reads .env itself.")
     from openai import OpenAI
-    return OpenAI()
+    # A hung request must fail and be retried by the bounded loop, not block the close for the
+    # SDK's 10-minute default.
+    return OpenAI(timeout=CLIENT_TIMEOUT_S)
 
 
 def _price(args) -> Price | None:
@@ -1350,7 +1363,8 @@ def main(argv: list[str] | None = None) -> int:
                       invoice_dir=args.data_dir / "invoices", max_total_tokens=args.max_total_tokens,
                       max_steps=args.max_steps, max_tool_calls=args.max_tool_calls,
                       max_api_retries=args.max_api_retries, temperature=None if args.temperature < 0 else args.temperature,
-                      reasoning_effort=_reasoning_arg(args.reasoning_effort), price=_price(args))
+                      reasoning_effort=_reasoning_arg(args.reasoning_effort), price=_price(args),
+                      progress=lambda line: print(line, file=sys.stderr, flush=True))
     finally:
         store.close()
     out.summary["client"] = "offline-mock (not a result)" if args.mock else "openai"

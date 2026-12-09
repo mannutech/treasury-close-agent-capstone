@@ -514,3 +514,14 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
   dropped. This departs from frozen PROBLEM_STATEMENT s13, and is disclosed
   there rather than made by editing the spec. Swapping either model pin back is
   caught by a test.
+- **2026-12-10 (first live B run).** The first `eval.runner --arms B` looked
+  hung. It printed "run 1/5" and then nothing, and was stopped with Ctrl+C
+  while waiting on an API response, after one payment had been checkpointed.
+  There were two causes. The close printed no per-payment progress across
+  about 63 agent payments. The OpenAI client used the SDK's 10-minute
+  per-request default, so one slow call looked like a hang. Changed: `close_b`
+  reports progress per agent payment (done/total, steps, latency, tokens; the
+  resumed count first), and both `agent.approach_b run` and the runner print
+  it. The live client now times out after 120 s, so a stuck request fails into
+  the bounded retry loop. Three new tests were added, and 3 of 3 mutations are
+  caught. The interrupted run resumes from its checkpoint.
