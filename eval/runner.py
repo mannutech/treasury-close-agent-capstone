@@ -1,14 +1,16 @@
 """The evaluation runner: five runs per approach, scored, median with min-to-max range.
 
     python -m eval.runner --mock                       # offline, end to end, not a result
-    python -m eval.runner --price gpt-6.2-sol=IN,OUT[,CACHED] --price gpt-6-luna=IN,OUT[,CACHED]
+    python -m eval.runner --price gpt-6-luna=IN,OUT[,CACHED]
 
-Arms (PROBLEM_STATEMENT s9, s13; DECISIONS s2, s8, s9):
+Arms (PROBLEM_STATEMENT s9, s13; DECISIONS s2, 2.1, s8, s9):
 
     A        rules only, no model
-    B        rules plus one agent on the abstentions, gpt-6.2-sol
-    B-luna   the cheap arm: approach B on gpt-6-luna, a labelled side experiment
-    C        one prompt, no tools, gpt-6.2-sol (the same id as B)
+    B        rules plus one agent on the abstentions, gpt-6-luna
+    C        one prompt, no tools, gpt-6-luna (the same id as B)
+
+The separate cheap arm (B on gpt-6-luna) was dropped by DECISIONS 2.1: B and C
+now run on that model, because gpt-6.2-sol cannot call tools on chat completions.
 
 Each arm runs ``--runs`` times (default 5) on the same generated dataset; the
 only variance source is model nondeterminism. Every run gets its own SQLite
@@ -45,9 +47,8 @@ from typing import Any, Callable
 
 from eval import scorer
 
-# Model ids pinned in PROBLEM_STATEMENT s13. B and C share one id.
-MAIN_MODEL = "gpt-6.2-sol"
-CHEAP_MODEL = "gpt-6-luna"
+# B and C share one id. DECISIONS 2.1 moved it from gpt-6.2-sol to gpt-6-luna.
+MAIN_MODEL = "gpt-6-luna"
 MOCK_MODEL = "offline-mock"
 MIN_RUNS = 2
 DEFAULT_RUNS = 5
@@ -76,7 +77,6 @@ class Arm:
 ARMS = (
     Arm("A", "rules", None, "rules only, no model"),
     Arm("B", "b", MAIN_MODEL, "rules plus one bounded agent on the abstentions"),
-    Arm("B-luna", "b", CHEAP_MODEL, "cheap arm: approach B on the cheaper model, a labelled side experiment"),
     Arm("C", "c", MAIN_MODEL, "one prompt, no tools, the redacted source bundle"),
 )
 assert {a.model for a in ARMS if a.label in ("B", "C")} == {MAIN_MODEL}, "B and C must share one model id"
@@ -456,7 +456,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--truth", type=Path, default=None, help="passed to the scorer only (default DATA_DIR/truth.json)")
     ap.add_argument("--out-dir", type=Path, default=None, help="default runs/eval, or runs/eval-mock with --mock")
     ap.add_argument("--runs", type=int, default=DEFAULT_RUNS)
-    ap.add_argument("--arms", default=",".join(a.label for a in ARMS), help="comma list of A,B,B-luna,C")
+    ap.add_argument("--arms", default=",".join(a.label for a in ARMS), help="comma list of A,B,C")
     ap.add_argument("--mock", action="store_true", help="offline mock clients for B and C: plumbing, not results")
     ap.add_argument("--price", action="append", default=[], metavar="MODEL=IN,OUT[,CACHED]",
                     help="integer micro-USD per 1M tokens; repeat per model. No price means unpriced, never 0")

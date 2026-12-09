@@ -95,8 +95,8 @@ the generated data, 41 of them the headline slice) to the agent.
 
 ```
 set -a; . ./.env; set +a          # the key reaches the client through the environment only
-.venv/bin/python -m agent.approach_b smoke --model gpt-6.2-sol            # ONE live call pair; do this first
-.venv/bin/python -m agent.approach_b run --db runs/b/1/close.db --out-dir runs/b/1 --model gpt-6.2-sol \
+.venv/bin/python -m agent.approach_b smoke --model gpt-6-luna             # ONE live call pair; do this first
+.venv/bin/python -m agent.approach_b run --db runs/b/1/close.db --out-dir runs/b/1 --model gpt-6-luna \
     --price-in <micro-USD per 1M input tokens> --price-out <...> [--price-cached <...>] [--max-total-tokens N]
 .venv/bin/python -m agent.approach_b run --mock --db runs/b-mock/close.db --out-dir runs/b-mock   # offline, plumbing only
 ```
@@ -124,8 +124,8 @@ amount) are caught.
 
 Assumptions (stated, not silently guessed):
 
-- **B1. Model ids** are parameters (`--model`); defaults are the DECISIONS s2 pins,
-  `gpt-6.2-sol` for B and `gpt-6-luna` for the cheap arm (`CHEAP_MODEL`).
+- **B1. Model ids** are parameters (`--model`); the default is `gpt-6-luna` for B and
+  C (DECISIONS 2.1, which replaced the s2 pin `gpt-6.2-sol`).
 - **B2. Prices are not in the repo.** Cost is computed only from prices passed on
   the command line (integer micro-USD per 1M tokens); without them cost is
   reported as `null` ("unpriced"), never 0. Fill them from the provider's price list
@@ -133,11 +133,11 @@ Assumptions (stated, not silently guessed):
 - **B3. Final answer through structured output** (`response_format` json_schema,
   strict), evidence through tool calls, so every run exercises both features the
   DECISIONS s2 smoke check must confirm.
-- **B4. Request settings (DECISIONS 2.1).** No temperature is sent by default
-  (`--temperature -1`), because `gpt-6.2-sol` rejects 0. `reasoning_effort="none"` is
-  sent by default (`--reasoning-effort`; `omit` leaves it out), because the model
-  refuses tools on chat completions while reasoning is on. C and the runner use the
-  same defaults.
+- **B4. Model and request settings (DECISIONS 2.1).** B and C run on `gpt-6-luna`,
+  because `gpt-6.2-sol` cannot call tools on chat completions. No temperature is sent
+  by default (`--temperature -1`). `reasoning_effort="none"` is sent by default
+  (`--reasoning-effort`; `omit` leaves it out). C and the runner use the same
+  defaults, and the separate cheap arm is dropped.
 - **B5. Escalation is an abstention.** A proposal the model escalates, or one that
   hits a cap, is queued as an `agent_escalation` exception and written as an
   abstained row: no answer, not a null answer.
@@ -155,7 +155,7 @@ else (DECISIONS s5.2): the invoice PDFs' text layer, the outgoing transfers, and
 A, no computed arithmetic. It uses B's client protocol, response parsing, cost
 accounting (`Price`, integer pico-USD), returned-model logging, temperature and
 price flags, imported from `agent.approach_b`, and the same model id,
-`gpt-6.2-sol`.
+`gpt-6-luna` (DECISIONS 2.1).
 
 ```
 set -a; . ./.env; set +a
@@ -228,7 +228,7 @@ Assumptions:
 
 ## The runner, `eval/runner.py`
 
-Runs A, B, the cheap arm (B on `gpt-6-luna`) and C five times each on the same
+Runs A, B and C (both on `gpt-6-luna`, DECISIONS 2.1) five times each on the same
 inputs, writes per-run cost and token totals, hands each arm's five
 `predictions.jsonl` to the unchanged scorer, and writes `report.json` and
 `report.md`: every metric as **median [min-max]**, the abstain slice first.
@@ -239,13 +239,11 @@ inputs, writes per-run cost and token totals, hands each arm's five
 
 # the five live runs (the spec owner runs these; this code never reads .env)
 set -a; . ./.env; set +a
-.venv/bin/python -m agent.approach_b smoke --model gpt-6.2-sol     # once, first
-.venv/bin/python -m agent.approach_b smoke --model gpt-6-luna
-.venv/bin/python -m eval.runner \
-    --price gpt-6.2-sol=<IN>,<OUT>,<CACHED> --price gpt-6-luna=<IN>,<OUT>,<CACHED>
+.venv/bin/python -m agent.approach_b smoke --model gpt-6-luna      # once, first (DECISIONS 2.1)
+.venv/bin/python -m eval.runner --price gpt-6-luna=<IN>,<OUT>,<CACHED>
 # or arm by arm, cheapest first; finished runs are reused, so this resumes after a crash
 .venv/bin/python -m eval.runner --arms A
-.venv/bin/python -m eval.runner --arms B,B-luna --price ...
+.venv/bin/python -m eval.runner --arms B --price ...
 .venv/bin/python -m eval.runner --arms C --price ...
 .venv/bin/python -m eval.runner --price ...                # all done: rescores and rewrites the report
 ```
@@ -507,3 +505,12 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
   pass-through, each default) are caught. Not taken: moving B to
   `/v1/responses`. The rerun of the smoke check with these settings is still to
   come.
+- **2026-12-09 (live smoke, model).** `--reasoning-effort none` did not fix
+  `gpt-6.2-sol`. The API rejects `none` for that model (low, medium, high and
+  xhigh only), yet it refuses function tools on chat completions whenever
+  reasoning is on. So it cannot call tools on our endpoint at all.
+  `gpt-6-luna` passed both checks. Pivot (spec owner's decision, DECISIONS
+  2.1): B and C both run on `gpt-6-luna`, and the separate cheap arm is
+  dropped. This departs from frozen PROBLEM_STATEMENT s13, and is disclosed
+  there rather than made by editing the spec. Swapping either model pin back is
+  caught by a test.

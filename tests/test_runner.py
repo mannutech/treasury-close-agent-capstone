@@ -118,18 +118,16 @@ class Case(unittest.TestCase):
 class ArmTests(unittest.TestCase):
     def test_arms_and_pinned_models(self):
         arms = {a.label: a for a in r.ARMS}
-        self.assertEqual(list(arms), ["A", "B", "B-luna", "C"])
+        self.assertEqual(list(arms), ["A", "B", "C"])  # DECISIONS 2.1: no separate cheap arm
         self.assertIsNone(arms["A"].model)
-        self.assertEqual(arms["B"].model, "gpt-6.2-sol")
+        self.assertEqual(arms["B"].model, "gpt-6-luna")
         self.assertEqual(arms["C"].model, arms["B"].model)
-        self.assertEqual((arms["B-luna"].kind, arms["B-luna"].model), ("b", "gpt-6-luna"))
-        self.assertEqual([a.label for a in r.ARMS if a.kind == "c"], ["C"])  # the cheap arm is B only
 
     def test_mock_requests_the_mock_model(self):
         fx = Fixture()
         try:
             self.assertEqual(fx.ctx(mock=True).model_for(r.ARMS[1]), r.MOCK_MODEL)
-            self.assertEqual(fx.ctx().model_for(r.ARMS[1]), "gpt-6.2-sol")
+            self.assertEqual(fx.ctx().model_for(r.ARMS[1]), "gpt-6-luna")
             self.assertIsNone(fx.ctx().model_for(r.ARMS[0]))
         finally:
             fx.cleanup()
@@ -178,7 +176,7 @@ class StatTests(unittest.TestCase):
 class RunAllTests(Case):
     def test_five_runs_per_arm_scored_median_with_range(self):
         rep = self.fx.run(FakeExecutors())
-        self.assertEqual(set(rep["arms"]), {"A", "B", "B-luna", "C"})
+        self.assertEqual(set(rep["arms"]), {"A", "B", "C"})
         for label, arm in rep["arms"].items():
             self.assertEqual((arm["runs_complete"], arm["complete"]), (5, True), label)
             score = json.loads((self.fx.out / label / "score.json").read_text())
@@ -194,18 +192,21 @@ class RunAllTests(Case):
         self.assertFalse(rep["arms"]["B"]["predictions_identical_across_runs"])
 
     def test_per_run_cost_and_token_totals_are_written(self):
-        self.fx.run(FakeExecutors(), prices={"gpt-6.2-sol": object()})
+        self.fx.run(FakeExecutors(), prices={"gpt-6-luna": object()})
         rec = json.loads((self.fx.out / "B" / "run-2" / "run.json").read_text())
         self.assertEqual((rec["status"], rec["prompt_tokens"], rec["total_tokens"]), ("complete", 300, 310))
         self.assertEqual(rec["cost_pico_usd"], (600 + 80) * 1_000_000)
         self.assertEqual(rec["cost_usd_display"], "$0.000680")
         self.assertEqual(len(rec["predictions_sha256"]), 64)
-        luna = json.loads((self.fx.out / "B-luna" / "run-2" / "run.json").read_text())
-        self.assertFalse(luna["priced"])
-        self.assertIsNone(luna["cost_pico_usd"])  # no price given: unpriced, never 0
-        self.assertEqual(luna["cost_usd_display"], "unpriced")
         a = json.loads((self.fx.out / "A" / "run-1" / "run.json").read_text())
         self.assertEqual(a["cost_pico_usd"], 0)  # no model call at all
+
+    def test_an_unpriced_model_reports_no_cost_rather_than_zero(self):
+        self.fx.run(FakeExecutors())
+        rec = json.loads((self.fx.out / "B" / "run-2" / "run.json").read_text())
+        self.assertFalse(rec["priced"])
+        self.assertIsNone(rec["cost_pico_usd"])  # no price given: unpriced, never 0
+        self.assertEqual(rec["cost_usd_display"], "unpriced")
 
     def test_report_leads_with_the_abstain_slice_and_shows_every_metric(self):
         self.fx.run(FakeExecutors())
@@ -327,11 +328,11 @@ class MockEndToEndTests(unittest.TestCase):
             out = Path(d) / "eval"
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 code = r.main(["--mock", "--data-dir", str(DATA), "--out-dir", str(out),
-                               "--price", "gpt-6.2-sol=1,1"])
+                               "--price", "gpt-6-luna=1,1"])
             self.assertEqual(code, 0)
             rep = json.loads((out / "report.json").read_text())
             self.assertTrue(rep["mock"])
-            for label in ("A", "B", "B-luna", "C"):
+            for label in ("A", "B", "C"):
                 self.assertEqual(rep["arms"][label]["runs_complete"], 5, label)
                 self.assertTrue(rep["arms"][label]["predictions_identical_across_runs"], label)  # offline: determinism
                 self.assertEqual(len(list((out / label).glob("run-*/predictions.jsonl"))), 5)

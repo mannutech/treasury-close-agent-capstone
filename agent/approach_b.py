@@ -71,8 +71,7 @@ from tools.storage import Store, dumps
 log = logging.getLogger("agent.b")
 
 ACTOR = "agent:B"
-DEFAULT_MODEL = "gpt-6.2-sol"      # DECISIONS s2: B and C
-CHEAP_MODEL = "gpt-6-luna"         # DECISIONS s9: the cheap arm, B only
+DEFAULT_MODEL = "gpt-6-luna"       # DECISIONS 2.1: B and C (gpt-6.2-sol cannot call tools on chat completions)
 
 OutcomeName = Literal["matched", "partial", "duplicate", "overpayment", "chain_mismatch", "missing_invoice"]
 ClauseId = Literal["P-1", "P-2", "P-3", "P-4", "P-5", "P-6", "P-7", "P-8", "P-9"]

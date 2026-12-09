@@ -37,23 +37,30 @@ The $40 ceiling in section 13 still binds. Approach C keeps its hard token cap.
 
 Known bias: a judge that produced the answer tends to favour its own output. These ids differ. The README still reports agreement with the 20 hand labels.
 
-### 2.1 Request settings — CLOSED (added 9 Dec, before any scored run)
+### 2.1 Model and request settings for B and C — CLOSED (added 9 Dec, before any scored run)
 
-The first live smoke checks (7 Dec) gave three results:
-- Structured output on `gpt-6.2-sol` works.
-- The model rejects `temperature=0`.
-- Function tools are refused while reasoning is on. The API's words: "Function tools with reasoning_effort are not supported for gpt-6.2-sol in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."
+What the live smoke checks showed (7 and 9 Dec):
+- **`gpt-6.2-sol` cannot call function tools on `/v1/chat/completions`.**
+  - With its default reasoning, the API answered: "Function tools with reasoning_effort are not supported for gpt-6.2-sol in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."
+  - With `reasoning_effort="none"`, the API answered: "'reasoning_effort' does not support 'none' with this model. Supported values are: 'low', 'medium', 'high', and 'xhigh'."
+- **`gpt-6.2-sol` itself works.** Structured output works, and it rejects `temperature=0`.
+- **`gpt-6-luna` passes both checks** (tool calling and structured output) with `reasoning_effort="none"` and no temperature.
 
 Decision (spec owner, 9 Dec):
-- **B, C and the cheap arm send `reasoning_effort="none"` and no temperature.** These are now the command-line defaults of `agent.approach_b`, `agent.approach_c` and `eval.runner`. Every summary records both settings.
-- **C runs with reasoning off too,** even though it has no tools. B and C differ only in structure, not in whether the model reasons. Without this, a B-vs-C gap could come from reasoning rather than tools.
-- **Not taken:** moving B to `/v1/responses`. It keeps reasoning on, but means rewriting B's client, its mock and most of its tests, with three days left.
+- **B and C both run on `gpt-6-luna`.** They still share one id, as PROBLEM_STATEMENT s13 requires.
+- **Request settings:** `reasoning_effort="none"`, and no temperature sent. These are now the defaults of `agent.approach_b`, `agent.approach_c` and `eval.runner`, and every summary records both settings.
+- **The separate cheap arm (B on `gpt-6-luna`) is dropped.** It would now be identical to B.
+- **Not taken:** moving B to `/v1/responses` to keep `gpt-6.2-sol`. It meant rewriting B's client, its mock and most of its tests, plus C and the runner for parity, one day before the deadline.
+
+**This departs from frozen PROBLEM_STATEMENT s13, which pins `gpt-6.2-sol` for B and C.** It is disclosed here rather than made by editing the spec. Section 13 guards against two things:
+- **Model choice affecting ground truth.** It cannot: `truth.json` is generated from the seed and involves no model.
+- **Tuning after results.** No B or C result had been seen when this was decided. The only live calls so far are the two-call smoke checks.
 
 Consequences, stated rather than hidden:
-- B's model is weaker than it could be. That makes the headline test (B vs A on the abstain slice) harder for B, not easier.
-- C probably loses more from reasoning being off than B does, because C has to do everything in one answer. A B-vs-C gap may therefore overstate the value of tools.
-- An optional, labelled side run of C with reasoning on (`--reasoning-effort omit`) measures this. It is outside the headline and outside the five-run comparison.
-- Section 8's "temperature 0 where supported" stands. `gpt-6.2-sol` does not support it.
+- B and C run on the smaller model, with reasoning off. That makes the headline test (B vs A on the abstain slice) harder for B, not easier.
+- C probably loses more from reasoning being off than B does, because it must do everything in one answer. A B-vs-C gap may therefore overstate the value of tools.
+- The cost-vs-accuracy side experiment of section 9 is not run in its original form.
+- Section 8's "temperature 0 where supported" stands. Neither model is sent it.
 
 ## 3. Data — CLOSED
 
@@ -197,6 +204,8 @@ Judge every exception explanation. Hand-label 20 at random and report raw agreem
 ## 9. Second model — CLOSED
 
 The cheap model runs on **approach B only**, same data, reported as a cost versus accuracy trade-off. Not on every approach; the time is better spent elsewhere.
+
+**Superseded 9 Dec by section 2.1:** B and C now run on `gpt-6-luna` itself, so the separate cheap arm is dropped.
 
 ## 10. Approach D, multi-agent — CLOSED (dropped 29 Nov)
 

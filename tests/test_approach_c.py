@@ -483,7 +483,7 @@ class HygieneTests(unittest.TestCase):
 
     def test_same_model_id_as_b(self):
         self.assertEqual(c.DEFAULT_MODEL, b.DEFAULT_MODEL)
-        self.assertEqual(c.DEFAULT_MODEL, "gpt-6.2-sol")
+        self.assertEqual(c.DEFAULT_MODEL, "gpt-6-luna")
 
 
 def _vault_of(env: Env) -> Vault:
