@@ -98,6 +98,10 @@ def build(ev: dict | None, inj: dict | None, judge: dict | None, pii: dict | Non
                                "pii": pii is not None}}
 
 
+def _or_not_run(v) -> str:
+    return "not run" if v is None else str(v)
+
+
 def render(r: dict) -> str:
     ev, inj, judge, pii, v = r["eval"], r["injection"], r["judge"], r["pii"], r["verdict"]
     L = ["# Final comparison report: month-end close, approaches A, B and C", ""]
@@ -148,8 +152,8 @@ def render(r: dict) -> str:
     if pii:
         L += [f"Presidio mode: {pii['presidio_mode']}.", "", "| artefact | vault check | Presidio |", "|---|---|---|"]
         for art, row in pii["per_artefact"].items():
-            L.append(f"| {art} | {row['vault']} | {row['presidio']} |")
-        L += [f"| **total** | {pii['total']['vault']} | {pii['total']['presidio']} |", "",
+            L.append(f"| {art} | {row['vault']} | {_or_not_run(row['presidio'])} |")
+        L += [f"| **total** | {pii['total']['vault']} | {_or_not_run(pii['total']['presidio'])} |", "",
               f"Blind spot: {pii['blind_spot']}"]
     else:
         L.append("Missing: runs/pii/pii_report.json.")
