@@ -1,0 +1,31 @@
+README.md
+  s_0c781aea3e87c2::t_bd51080d329076 136-140,158,231,242-243,246,508-516
+  s_0c781aea3e87c2::t_edec38eb268b3c 98-99,127-128
+DECISIONS.md
+  s_0c781aea3e87c2::t_bd51080d329076 40,42-47,50-57,60-63,208
+  s_0c781aea3e87c2::t_8ac2ae0bbb1100 209
+agent/approach_b.py
+  s_0c781aea3e87c2::t_4fe6b0e9a5f289 74
+eval/runner.py
+  s_0c781aea3e87c2::t_f9c65af6b98d71 4,6,9-13,50-51,459
+tests/test_approach_c.py
+  s_0c781aea3e87c2::t_0918a201ca074d 486
+tests/test_runner.py
+  s_0c781aea3e87c2::t_927ab842ee903c 121,123,130,179,195,204-210,331,335
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bff26998ee63ea58b89f5f54c37fa3c3217ed4f9",
+  "prompts": {},
+  "sessions": {
+    "s_0c781aea3e87c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a02534f-6e5c-49d7-9cc0-c4fa3733260c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
