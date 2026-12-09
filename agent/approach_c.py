@@ -82,6 +82,8 @@ log = logging.getLogger("agent.c")
 
 ACTOR = "model:C"
 BYTES_PER_TOKEN_FLOOR = 2              # pessimistic: real tokenisers average 3-4 bytes per token on this text
+# C makes one long call that writes all 120 rows; B's 120 s per-request timeout would cut it off.
+C_CLIENT_TIMEOUT_S = 900
 DEFAULT_MAX_TOTAL_TOKENS = 150_000     # estimated prompt + completion allowance, per run
 DEFAULT_MAX_COMPLETION_TOKENS = 48_000  # includes reasoning tokens
 WITHHELD_NOTE = "[invoice text withheld: vendor PII on this invoice could not be tokenised]"
@@ -597,7 +599,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--price-cached", type=int, default=None, help="cached input price, micro-USD per 1M tokens")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
-    client = OfflineMockClientC() if args.mock else _openai_client()
+    client = OfflineMockClientC() if args.mock else _openai_client(C_CLIENT_TIMEOUT_S)
     model = OfflineMockClientC.MODEL if args.mock else args.model
     out = run_once(args.data_dir, args.db, client, model, treasury=args.treasury, run_id=args.run_id,
                    max_total_tokens=args.max_total_tokens, max_completion_tokens=args.max_completion_tokens,

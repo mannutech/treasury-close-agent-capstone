@@ -525,3 +525,10 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
   it. The live client now times out after 120 s, so a stuck request fails into
   the bounded retry loop. Three new tests were added, and 3 of 3 mutations are
   caught. The interrupted run resumes from its checkpoint.
+- **2026-12-10 (first live C run).** The 120 s per-request timeout added for B
+  that morning also applied to C, through the shared client. C makes one long
+  call that writes all 120 rows, so it would have been cut off and retried.
+  It was stopped by hand about two minutes into run 1, before any answer
+  arrived. Changed: `_openai_client` takes a timeout. C and the runner's C
+  client use 900 s (`C_CLIENT_TIMEOUT_S`), and B keeps 120 s. One new test
+  was added, and pointing C back at the shared client is caught.

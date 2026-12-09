@@ -1302,7 +1302,7 @@ class OfflineMockClient:
 
 # --------------------------------------------------------------------------- CLI
 
-def _openai_client():
+def _openai_client(timeout: int = CLIENT_TIMEOUT_S):
     import os
     if not os.environ.get("OPENAI_API_KEY"):
         raise SystemExit("OPENAI_API_KEY is not set in the environment. Export it from your shell "
@@ -1310,7 +1310,7 @@ def _openai_client():
     from openai import OpenAI
     # A hung request must fail and be retried by the bounded loop, not block the close for the
     # SDK's 10-minute default.
-    return OpenAI(timeout=CLIENT_TIMEOUT_S)
+    return OpenAI(timeout=timeout)
 
 
 def _price(args) -> Price | None:

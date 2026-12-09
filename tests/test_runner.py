@@ -238,6 +238,19 @@ class RunAllTests(Case):
         self.assertIsNone(seen["ctx"].temperature)
         self.assertEqual(seen["ctx"].reasoning_effort, "none")
 
+    def test_live_clients_get_per_approach_timeouts(self):
+        import openai
+        from agent import approach_b as b, approach_c as c
+        made = []
+        class Fake:
+            def __init__(self, **kw):
+                made.append(kw.get("timeout"))
+        with mock.patch.dict(os.environ, {"OPENAI_API_KEY": "test-not-a-key"}), mock.patch.object(openai, "OpenAI", Fake):
+            make = r._client_factory(mock=False)
+            make("b"), make("c")
+        self.assertEqual(made, [b.CLIENT_TIMEOUT_S, c.C_CLIENT_TIMEOUT_S])
+        self.assertGreaterEqual(c.C_CLIENT_TIMEOUT_S, 600)  # one call writes all 120 rows
+
     def test_b_and_c_executors_pass_reasoning_effort_through(self):
         from agent import approach_b as b, approach_c as c
         import tools.run as tr

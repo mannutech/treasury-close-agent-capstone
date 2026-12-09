@@ -444,10 +444,11 @@ def _client_factory(mock: bool) -> Callable[[str], Any]:
                 return OfflineMockClient()
             from agent.approach_c import OfflineMockClientC
             return OfflineMockClientC()
-        if "live" not in cache:
+        if kind not in cache:
             from agent.approach_b import _openai_client  # checks the environment; never reads .env
-            cache["live"] = _openai_client()
-        return cache["live"]
+            from agent.approach_c import C_CLIENT_TIMEOUT_S
+            cache[kind] = _openai_client(C_CLIENT_TIMEOUT_S) if kind == "c" else _openai_client()
+        return cache[kind]
     return make
 
 
