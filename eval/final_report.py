@@ -153,8 +153,12 @@ def render(r: dict) -> str:
         L += [f"Presidio mode: {pii['presidio_mode']}.", "", "| artefact | vault check | Presidio |", "|---|---|---|"]
         for art, row in pii["per_artefact"].items():
             L.append(f"| {art} | {row['vault']} | {_or_not_run(row['presidio'])} |")
-        L += [f"| **total** | {pii['total']['vault']} | {_or_not_run(pii['total']['presidio'])} |", "",
-              f"Blind spot: {pii['blind_spot']}"]
+        L += [f"| **total** | {pii['total']['vault']} | {_or_not_run(pii['total']['presidio'])} |", ""]
+        if pii["total"].get("presidio"):
+            L += [f"Presidio hits are unvetted candidates, not confirmed leaks: "
+                  f"{len(pii.get('presidio_distinct_spans', []))} distinct spans to triage by hand in "
+                  "runs/pii/pii_report.md. None is allow-listed.", ""]
+        L.append(f"Blind spot: {pii['blind_spot']}")
     else:
         L.append("Missing: runs/pii/pii_report.json.")
     L += ["", "## 6. Explanation quality (LLM judge)", ""]

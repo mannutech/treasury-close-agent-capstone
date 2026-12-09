@@ -59,7 +59,10 @@ BLIND_SPOT = (
     "differently by design, so a leaked variant spelling is caught only by the vault check (which holds the exact "
     "parsed plaintexts) or by Presidio's NER in full mode. Postal addresses are caught by the vault check and by "
     "LOCATION in full mode only; pattern-only mode has no address recogniser. Neither check reads PDFs or the "
-    "invoice text the model never sees, and neither can recognise PII that was paraphrased."
+    "invoice text the model never sees, and neither can recognise PII that was paraphrased. Presidio's stock "
+    "email recogniser rejects non-public TLDs such as the dataset's .example addresses; an added any-TLD email "
+    "pattern covers that. PERSON and LOCATION come from the small spaCy model (en_core_web_sm) and will both "
+    "miss some names and flag ordinary words; every hit is listed for triage."
 )
 _EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 
@@ -148,24 +151,41 @@ def vault_hits(doc: Doc, plaintexts: list[str]) -> list[str]:
 class PresidioCheck:
     """Presidio with a scan-time deny-list. Raises ImportError if presidio-analyzer is not installed."""
 
-    def __init__(self, deny_list: list[str], mode: str = "auto"):
-        from presidio_analyzer import PatternRecognizer  # noqa: F401  (ImportError -> unavailable)
-        self._deny = PatternRecognizer(supported_entity=VENDOR_ENTITY, deny_list=list(deny_list),
-                                       name="vendor_registry_deny_list")
+    def __init__(self, deny_list: list[str], mode: str = "auto", spacy_model: str = "en_core_web_sm"):
+        from presidio_analyzer import Pattern, PatternRecognizer  # ImportError -> unavailable
+        self._names = sorted({n for n in deny_list if n}, key=len, reverse=True)
+        self._deny = PatternRecognizer(supported_entity=VENDOR_ENTITY, deny_list=self._names,
+                                       name="vendor_registry_deny_list") if self._names else None
+        # Presidio's EmailRecognizer drops any address whose TLD is not a public suffix, so it misses
+        # every synthetic ``.example`` vendor email. This recogniser keeps the pattern without that check.
+        self._email = PatternRecognizer(supported_entity="EMAIL_ADDRESS", name="email_any_tld", patterns=[
+            Pattern("email_any_tld", r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}", 0.9)])
         self.mode = "pattern-only"
         self.engine = None
         if mode in ("auto", "full"):
             try:
                 from presidio_analyzer import AnalyzerEngine
-                self.engine = AnalyzerEngine()  # loads the configured spaCy model; fails without it
-                self.engine.registry.add_recognizer(self._deny)
+                from presidio_analyzer.nlp_engine import NlpEngineProvider
+                nlp = NlpEngineProvider(nlp_configuration={
+                    "nlp_engine_name": "spacy", "models": [{"lang_code": "en", "model_name": spacy_model}]
+                }).create_engine()  # fails if the spaCy model is not installed
+                self.engine = AnalyzerEngine(nlp_engine=nlp, supported_languages=["en"])
+                if self._deny is not None:
+                    self.engine.registry.add_recognizer(self._deny)
+                self.engine.registry.add_recognizer(self._email)
                 self.mode = "full"
             except Exception:
                 if mode == "full":
                     raise
                 self.engine = None
         if self.engine is None:
-            self.recognisers = _pattern_recognisers() + [self._deny]
+            self.recognisers = _pattern_recognisers() + [r for r in (self._deny, self._email) if r is not None]
+
+    def mask(self, text: str) -> str:
+        """Hide every deny-list name in a context snippet; the list itself is never written out."""
+        for n in self._names:
+            text = text.replace(n, f"[{VENDOR_ENTITY}]")
+        return text
 
     def analyze(self, text: str) -> list[tuple[str, int, int, float]]:
         if self.engine is not None:
@@ -176,7 +196,12 @@ class PresidioCheck:
             for rec in self.recognisers:
                 res += rec.analyze(text, rec.supported_entities, None) or []
             res = [r for r in res if r.score >= MIN_SCORE]
-        return sorted({(r.entity_type, r.start, r.end, r.score) for r in res})
+        # One hit per (entity, span): the stock and the any-TLD email recognisers can both fire.
+        best: dict[tuple[str, int, int], float] = {}
+        for r in res:
+            k = (r.entity_type, r.start, r.end)
+            best[k] = max(best.get(k, 0.0), r.score)
+        return sorted((e, s, t, sc) for (e, s, t), sc in best.items())
 
 
 def _pattern_recognisers() -> list:
@@ -218,27 +243,32 @@ def scan(docs: Iterable[Doc], plaintexts: list[str], presidio: PresidioCheck | N
             for ent, s, e, score in presidio.analyze(doc.text):
                 row["presidio"] += 1
                 row["presidio_by_entity"][ent] += 1
-                presidio_hits.append({"artefact": doc.artefact, "where": doc.where, "entity": ent,
-                                      "score": f"{score:.2f}", "context": _context(doc.text, s, e, ent)})
+                span = f"[{VENDOR_ENTITY}]" if ent == VENDOR_ENTITY else presidio.mask(doc.text[s:e])
+                presidio_hits.append({"artefact": doc.artefact, "where": doc.where, "entity": ent, "span": span,
+                                      "score": f"{score:.2f}",
+                                      "context": presidio.mask(_context(doc.text, s, e, ent))})
     for row in per.values():
         row["vault_by_entity"] = dict(sorted(row["vault_by_entity"].items()))
         row["presidio_by_entity"] = dict(sorted(row["presidio_by_entity"].items()))
     total = {"vault": sum(r["vault"] for r in per.values()),
              "presidio": sum(r["presidio"] for r in per.values()) if presidio else None,
              "documents": sum(r["documents"] for r in per.values())}
-    return {"per_artefact": per, "total": total, "presidio_hits": presidio_hits, "vault_hits": vault_hit_list}
+    distinct = Counter((h["entity"], h["span"]) for h in presidio_hits)
+    triage = [{"entity": e, "span": sp, "hits": n} for (e, sp), n in sorted(distinct.items(), key=lambda x: (-x[1], x[0]))]
+    return {"per_artefact": per, "total": total, "presidio_hits": presidio_hits, "vault_hits": vault_hit_list,
+            "presidio_distinct_spans": triage}
 
 
 def run_scan(runs_dirs: list[Path], injection_dir: Path | None, data_dir: Path, out_dir: Path,
-             presidio_mode: str = "auto") -> dict:
+             presidio_mode: str = "auto", spacy_model: str = "en_core_web_sm") -> dict:
     dbs = stores(runs_dirs + ([injection_dir] if injection_dir else []))
     plaintexts = vault_plaintexts(dbs)
     presidio = None
     mode = "unavailable (presidio-analyzer not installed)"
     if presidio_mode != "off":
         try:
-            presidio = PresidioCheck(canonical_names(data_dir), presidio_mode)
-            mode = presidio.mode
+            presidio = PresidioCheck(canonical_names(data_dir), presidio_mode, spacy_model)
+            mode = presidio.mode + (f" ({spacy_model})" if presidio.mode == "full" else "")
         except ImportError:
             presidio = None
     result = scan(collect(runs_dirs, injection_dir), plaintexts, presidio)
@@ -262,7 +292,12 @@ def render(r: dict) -> str:
     L += ["", "Hits per entity type:", "", "| artefact | vault check | Presidio |", "|---|---|---|"]
     for a, row in r["per_artefact"].items():
         L.append(f"| {a} | {json.dumps(row['vault_by_entity'])} | {json.dumps(row['presidio_by_entity'])} |")
-    L += ["", "## Every Presidio hit, for hand triage (none allow-listed)", ""]
+    if r.get("presidio_distinct_spans"):
+        L += ["", f"## Presidio triage sheet: {len(r['presidio_distinct_spans'])} distinct spans "
+                  "(triage each; none allow-listed)", "", "| entity | span | hits | verdict |", "|---|---|---|---|"]
+        for d in r["presidio_distinct_spans"]:
+            L.append(f"| {d['entity']} | `{d['span'][:80].replace('|', '/').replace('`', '')}` | {d['hits']} |  |")
+    L += ["", "## Every Presidio hit, with context", ""]
     if r["presidio_hits"]:
         L += ["| artefact | where | entity | score | context |", "|---|---|---|---|---|"]
         for h in r["presidio_hits"]:
@@ -284,8 +319,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--data-dir", type=Path, default=Path("data/out"), help="for the registry's canonical names")
     ap.add_argument("--out-dir", type=Path, default=Path("runs/pii"))
     ap.add_argument("--presidio", choices=("auto", "full", "pattern-only", "off"), default="auto")
+    ap.add_argument("--spacy-model", default="en_core_web_sm", help="spaCy model for full mode")
     args = ap.parse_args(argv)
-    r = run_scan(args.runs_dir or [Path("runs/eval")], args.injection_dir, args.data_dir, args.out_dir, args.presidio)
+    r = run_scan(args.runs_dir or [Path("runs/eval")], args.injection_dir, args.data_dir, args.out_dir, args.presidio,
+                 args.spacy_model)
     print(render(r))
     t = r["total"]
     print(f"vault hits: {t['vault']}  Presidio hits: {'not run' if t['presidio'] is None else t['presidio']}",

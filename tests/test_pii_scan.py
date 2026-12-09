@@ -120,8 +120,18 @@ class PresidioTests(unittest.TestCase):
             self.assertNotIn(SECRET_VENDOR, report)
             self.assertNotIn(VENDOR, report)  # a vendor hit's span is masked in the context
             self.assertIn("[VENDOR_NAME]", report)
+            spans = {(d["entity"], d["span"]) for d in r["presidio_distinct_spans"]}
+            self.assertIn((ps.VENDOR_ENTITY, "[VENDOR_NAME]"), spans)
+            self.assertIn(("EMAIL_ADDRESS", EMAIL), spans)
         finally:
             f.cleanup()
+
+    def test_stock_presidio_misses_example_emails_which_is_why_the_scan_adds_a_pattern(self):
+        from presidio_analyzer.predefined_recognizers import EmailRecognizer
+        r = EmailRecognizer()
+        self.assertEqual(r.analyze(EMAIL, r.supported_entities, None), [])
+        check = ps.PresidioCheck([], mode="pattern-only")
+        self.assertEqual([h[0] for h in check.analyze(f"x {EMAIL} y")], ["EMAIL_ADDRESS"])
 
     def test_clean_artefacts_have_no_presidio_hits(self):
         f = Fixture(leak=False)
