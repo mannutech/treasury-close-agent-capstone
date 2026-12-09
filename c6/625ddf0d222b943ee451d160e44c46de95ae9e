@@ -1,0 +1,27 @@
+tests/test_runner.py
+  s_0c781aea3e87c2::t_975f277c75f9d8 241-253
+agent/approach_c.py
+  s_0c781aea3e87c2::t_975f277c75f9d8 85-86,602
+eval/runner.py
+  s_0c781aea3e87c2::t_975f277c75f9d8 447,449-451
+agent/approach_b.py
+  s_0c781aea3e87c2::t_975f277c75f9d8 1305,1313
+README.md
+  s_0c781aea3e87c2::t_30fe86a2827b62 528-534
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c6625ddf0d222b943ee451d160e44c46de95ae9e",
+  "prompts": {},
+  "sessions": {
+    "s_0c781aea3e87c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a02534f-6e5c-49d7-9cc0-c4fa3733260c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
