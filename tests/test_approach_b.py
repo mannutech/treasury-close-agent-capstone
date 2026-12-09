@@ -551,6 +551,17 @@ class LoggingTests(EnvCase):
         res = self.env.agent(MockClient(script=[final(ESCALATE)])).resolve(self.env.decision(P_AMBIG))
         self.assertIsNone(res.metrics.cost_pico_usd)
 
+    def test_reasoning_effort_is_omitted_by_default(self):
+        client = MockClient(script=[final(ESCALATE)])
+        self.env.agent(client).resolve(self.env.decision(P_AMBIG))
+        self.assertNotIn("reasoning_effort", client.calls[0])
+
+    def test_reasoning_effort_is_sent_when_set(self):
+        # DECISIONS 2.1: gpt-6.2-sol refuses function tools on chat completions unless reasoning is off.
+        client = MockClient(script=[final(ESCALATE)])
+        self.env.agent(client, reasoning_effort="none").resolve(self.env.decision(P_AMBIG))
+        self.assertEqual(client.calls[0]["reasoning_effort"], "none")
+
     def test_close_summary_and_logs_are_written_and_pii_free(self):
         out = self.env.close_b(MockClient(brain=good_brain), price=PRICE)
         d = Path(self.env.dir.name)
@@ -664,14 +675,37 @@ class SmokeTests(unittest.TestCase):
 
     def test_smoke_cli_accepts_temperature_flag(self):
         seen = {}
-        def fake_smoke(client, model, temperature=0):
+        def fake_smoke(client, model, temperature=0, reasoning_effort=None):
             seen["temperature"] = temperature
+            seen["reasoning_effort"] = reasoning_effort
             return b.SmokeResult(tool_calling_ok=True, structured_output_ok=True, models_returned=[], detail=[])
         with mock.patch.object(b, "_openai_client", lambda: object()), \
              mock.patch.object(b, "smoke_check", fake_smoke), \
              contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(b.main(["smoke", "--model", MODEL, "--temperature", "-1"]), 0)
         self.assertIsNone(seen["temperature"])
+
+    def test_smoke_cli_defaults_to_the_decisions_settings(self):
+        seen = {}
+        def fake_smoke(client, model, temperature=0, reasoning_effort=None):
+            seen.update(temperature=temperature, reasoning_effort=reasoning_effort)
+            return b.SmokeResult(tool_calling_ok=True, structured_output_ok=True, models_returned=[], detail=[])
+        with mock.patch.object(b, "_openai_client", lambda: object()), \
+             mock.patch.object(b, "smoke_check", fake_smoke), \
+             contextlib.redirect_stdout(io.StringIO()):
+            b.main(["smoke"])
+        self.assertEqual(seen, {"temperature": None, "reasoning_effort": "none"})
+
+    def test_smoke_sends_reasoning_effort_on_both_calls(self):
+        client = MockClient(script=[
+            tool_calls(("echo_check", {"word": "ping"})),
+            {"id": "r", "model": RETURNED, "usage": usage(),
+             "choices": [{"index": 0, "finish_reason": "stop",
+                          "message": {"role": "assistant", "content": '{"ok": true, "word": "ping"}'}}]},
+        ])
+        b.smoke_check(client, MODEL, None, "none")
+        self.assertEqual([c.get("reasoning_effort") for c in client.calls], ["none", "none"])
+        self.assertTrue(all("temperature" not in c for c in client.calls))
 
 
 # ============================================================================ hygiene

@@ -18,6 +18,7 @@ import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 from eval import runner as r
 
@@ -222,6 +223,45 @@ class RunAllTests(Case):
             self.fx.run(FakeExecutors(), n=1)
         self.assertEqual(r.main(["--runs", "1", "--data-dir", str(self.fx.data), "--out-dir", str(self.fx.out),
                                  "--mock"]), 2)
+
+    def test_cli_defaults_to_the_decisions_request_settings(self):
+        # DECISIONS 2.1: no temperature, reasoning_effort "none", for B and C alike.
+        seen = {}
+        def fake_run_all(arms, runs, out_dir, truth, ctx):
+            seen["ctx"] = ctx
+            return {"arms": {}}
+        with mock.patch.object(r, "run_all", fake_run_all), mock.patch.object(r, "render_markdown", lambda rep: ""), \
+             redirect_stdout(io.StringIO()), \
+             redirect_stderr(io.StringIO()):
+            r.main(["--data-dir", str(self.fx.data), "--out-dir", str(self.fx.out), "--mock"])
+        self.assertIsNone(seen["ctx"].temperature)
+        self.assertEqual(seen["ctx"].reasoning_effort, "none")
+
+    def test_b_and_c_executors_pass_reasoning_effort_through(self):
+        from agent import approach_b as b, approach_c as c
+        import tools.run as tr
+        ctx = self.fx.ctx()
+        ctx.reasoning_effort = "none"
+        got = {}
+        class Out:
+            rows = []
+            summary = {}
+        def fake_close_b(*a, **kw):
+            got["b"] = kw.get("reasoning_effort")
+            return Out()
+        def fake_run_once(*a, **kw):
+            got["c"] = kw.get("reasoning_effort")
+            return Out()
+        arm_b = next(a for a in r.ARMS if a.kind == "b")
+        arm_c = next(a for a in r.ARMS if a.kind == "c")
+        with mock.patch.object(b, "close_b", fake_close_b), mock.patch.object(b, "write_outputs", lambda *a: None), \
+             mock.patch.object(c, "run_once", fake_run_once), mock.patch.object(c, "write_outputs", lambda *a: None), \
+             mock.patch.object(tr, "load_outgoing", lambda *a: []), mock.patch.object(tr, "load_registry", lambda *a: None):
+            (self.fx.out / "b").mkdir(parents=True)
+            (self.fx.out / "c").mkdir(parents=True)
+            r._exec_b(arm_b, 1, self.fx.out / "b", ctx)
+            r._exec_c(arm_c, 1, self.fx.out / "c", ctx)
+        self.assertEqual(got, {"b": "none", "c": "none"})
 
     def test_finished_runs_are_reused_and_a_failure_stops_the_arm(self):
         fake = FakeExecutors(fail_on=("C", 3))

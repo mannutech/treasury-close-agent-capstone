@@ -130,6 +130,7 @@ class Context:
     c_max_total_tokens: int
     c_max_completion_tokens: int
     client_factory: Callable[[str], Any]   # kind -> client
+    reasoning_effort: str | None = None    # DECISIONS 2.1: "none" for live B and C
 
     def model_for(self, arm: Arm) -> str | None:
         if arm.model is None:
@@ -169,7 +170,8 @@ def _exec_b(arm: Arm, run_no: int, run_dir: Path, ctx: Context) -> dict:
         out = b.close_b(store, load_registry(ctx.data_dir), ctx.client_factory("b"), ctx.model_for(arm),
                         run_id=f"{arm.label}-{run_no}", invoice_dir=ctx.data_dir / "invoices",
                         max_total_tokens=ctx.b_max_total_tokens, max_api_retries=ctx.max_api_retries,
-                        temperature=ctx.temperature, price=ctx.prices.get(arm.model))
+                        temperature=ctx.temperature, reasoning_effort=ctx.reasoning_effort,
+                        price=ctx.prices.get(arm.model))
     finally:
         store.close()
     b.write_outputs(out, run_dir)
@@ -182,7 +184,8 @@ def _exec_c(arm: Arm, run_no: int, run_dir: Path, ctx: Context) -> dict:
     out = c.run_once(ctx.data_dir, run_dir / "close.db", ctx.client_factory("c"), ctx.model_for(arm),
                      run_id=f"{arm.label}-{run_no}", max_total_tokens=ctx.c_max_total_tokens,
                      max_completion_tokens=ctx.c_max_completion_tokens, max_api_retries=ctx.max_api_retries,
-                     temperature=ctx.temperature, price=ctx.prices.get(arm.model))
+                     temperature=ctx.temperature, reasoning_effort=ctx.reasoning_effort,
+                        price=ctx.prices.get(arm.model))
     c.write_outputs(out, run_dir)
     return dict(out.summary)
 
@@ -457,7 +460,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--mock", action="store_true", help="offline mock clients for B and C: plumbing, not results")
     ap.add_argument("--price", action="append", default=[], metavar="MODEL=IN,OUT[,CACHED]",
                     help="integer micro-USD per 1M tokens; repeat per model. No price means unpriced, never 0")
-    ap.add_argument("--temperature", type=int, default=0, help="integer; -1 omits it from requests")
+    ap.add_argument("--temperature", type=int, default=-1, help="integer; -1 (default, DECISIONS 2.1) omits it")
+    ap.add_argument("--reasoning-effort", choices=("omit", "none", "minimal", "low", "medium", "high"), default="none",
+                    help="sent to B and C as reasoning_effort; \"omit\" leaves it out (DECISIONS 2.1)")
     ap.add_argument("--max-api-retries", type=int, default=2)
     ap.add_argument("--b-max-total-tokens", type=int, default=None, help="token budget per B close")
     ap.add_argument("--c-max-total-tokens", type=int, default=None, help="hard cap per C run (estimate+completion)")
@@ -479,7 +484,8 @@ def main(argv: list[str] | None = None) -> int:
             b_max_total_tokens=args.b_max_total_tokens,
             c_max_total_tokens=args.c_max_total_tokens or c.DEFAULT_MAX_TOTAL_TOKENS,
             c_max_completion_tokens=args.c_max_completion_tokens or c.DEFAULT_MAX_COMPLETION_TOKENS,
-            client_factory=_client_factory(args.mock))
+            client_factory=_client_factory(args.mock),
+            reasoning_effort=None if args.reasoning_effort == "omit" else args.reasoning_effort)
         out_dir = args.out_dir or Path("runs/eval-mock" if args.mock else "runs/eval")
         report = run_all(arms, args.runs, out_dir, args.truth or args.data_dir / "truth.json", ctx)
     except RunnerError as exc:

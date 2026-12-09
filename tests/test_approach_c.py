@@ -311,6 +311,10 @@ class TokenCapTests(EnvCase):
         client2 = MockClient()
         self.env.close_c(client2, temperature=None)
         self.assertNotIn("temperature", client2.calls[0])
+        self.assertNotIn("reasoning_effort", client2.calls[0])
+        client3 = MockClient()
+        self.env.close_c(client3, reasoning_effort="none")
+        self.assertEqual(client3.calls[0]["reasoning_effort"], "none")
 
     def test_an_undercounting_estimate_is_reported(self):
         out = self.env.close_c(MockClient([response(u=usage(p=10_000_000))]))

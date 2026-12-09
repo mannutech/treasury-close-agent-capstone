@@ -133,8 +133,11 @@ Assumptions (stated, not silently guessed):
 - **B3. Final answer through structured output** (`response_format` json_schema,
   strict), evidence through tool calls, so every run exercises both features the
   DECISIONS s2 smoke check must confirm.
-- **B4. Temperature 0** is sent by default (DECISIONS s8); `--temperature -1` omits it
-  for a model that rejects the parameter.
+- **B4. Request settings (DECISIONS 2.1).** No temperature is sent by default
+  (`--temperature -1`), because `gpt-6.2-sol` rejects 0. `reasoning_effort="none"` is
+  sent by default (`--reasoning-effort`; `omit` leaves it out), because the model
+  refuses tools on chat completions while reasoning is on. C and the runner use the
+  same defaults.
 - **B5. Escalation is an abstention.** A proposal the model escalates, or one that
   hits a cap, is queued as an `agent_escalation` exception and written as an
   abstained row: no answer, not a null answer.
@@ -493,3 +496,14 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
   (`CLOSE_DATA_DIR=<main>/data/out`), and the full `--mock` pass wrote
   `runs/eval-mock/report.md` with five complete runs per arm. Not yet run live:
   that needs the spec owner's key and prices.
+- **2026-12-09 (live smoke, request settings).** With the smoke check able to
+  print the API's reason, the reruns showed three things. A plain call to
+  `gpt-6.2-sol` works and returns that id. Structured output works with no
+  temperature sent. Tool calls are refused on `/v1/chat/completions` while
+  reasoning is on ("use /v1/responses or set reasoning_effort to 'none'").
+  Changed: B, C and the runner gained `--reasoning-effort` (default `none`), and
+  their `--temperature` default is now `-1` (omitted), per DECISIONS 2.1. Seven
+  new tests were added, and 7 of 7 deliberate mutations (each send site, each
+  pass-through, each default) are caught. Not taken: moving B to
+  `/v1/responses`. The rerun of the smoke check with these settings is still to
+  come.

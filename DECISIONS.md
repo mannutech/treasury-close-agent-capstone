@@ -37,6 +37,24 @@ The $40 ceiling in section 13 still binds. Approach C keeps its hard token cap.
 
 Known bias: a judge that produced the answer tends to favour its own output. These ids differ. The README still reports agreement with the 20 hand labels.
 
+### 2.1 Request settings — CLOSED (added 9 Dec, before any scored run)
+
+The first live smoke checks (7 Dec) gave three results:
+- Structured output on `gpt-6.2-sol` works.
+- The model rejects `temperature=0`.
+- Function tools are refused while reasoning is on. The API's words: "Function tools with reasoning_effort are not supported for gpt-6.2-sol in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."
+
+Decision (spec owner, 9 Dec):
+- **B, C and the cheap arm send `reasoning_effort="none"` and no temperature.** These are now the command-line defaults of `agent.approach_b`, `agent.approach_c` and `eval.runner`. Every summary records both settings.
+- **C runs with reasoning off too,** even though it has no tools. B and C differ only in structure, not in whether the model reasons. Without this, a B-vs-C gap could come from reasoning rather than tools.
+- **Not taken:** moving B to `/v1/responses`. It keeps reasoning on, but means rewriting B's client, its mock and most of its tests, with three days left.
+
+Consequences, stated rather than hidden:
+- B's model is weaker than it could be. That makes the headline test (B vs A on the abstain slice) harder for B, not easier.
+- C probably loses more from reasoning being off than B does, because C has to do everything in one answer. A B-vs-C gap may therefore overstate the value of tools.
+- An optional, labelled side run of C with reasoning on (`--reasoning-effort omit`) measures this. It is outside the headline and outside the five-run comparison.
+- Section 8's "temperature 0 where supported" stands. `gpt-6.2-sol` does not support it.
+
 ## 3. Data — CLOSED
 
 ### 3.1 Chain

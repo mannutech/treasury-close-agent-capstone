@@ -65,7 +65,8 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 
 from agent.approach_b import (
     CLAUSES, DEFAULT_MODEL, INVOICE_FIELDS, OUTCOMES, ChatResponse, ClauseId, EntryRow, InvoiceFieldName,
-    ModelCallFailed, OutcomeName, PredictionRow, Price, StepLog, _openai_client, _price, _usd, write_predictions,
+    REASONING_CHOICES, ModelCallFailed, OutcomeName, PredictionRow, Price, StepLog, _openai_client, _price,
+    _reasoning_arg, _usd, write_predictions,
 )
 from backbone.journal import render_entry, requires_approval
 from backbone.registry import VendorRegistry
@@ -294,7 +295,7 @@ class CloseC:
 class ApproachC:
     def __init__(self, client: Any, model: str = DEFAULT_MODEL, *, max_total_tokens: int = DEFAULT_MAX_TOTAL_TOKENS,
                  max_completion_tokens: int = DEFAULT_MAX_COMPLETION_TOKENS, max_api_retries: int = 2,
-                 temperature: int | None = 0, price: Price | None = None,
+                 temperature: int | None = 0, reasoning_effort: str | None = None, price: Price | None = None,
                  timer: Callable[[], int] = time.perf_counter_ns, sleep: Callable[[int], None] = time.sleep):
         if max_total_tokens < 1 or max_completion_tokens < 1 or max_api_retries < 0:
             raise ValueError("caps must be positive and retries non-negative")
@@ -304,6 +305,7 @@ class ApproachC:
         self.max_completion_tokens = max_completion_tokens
         self.max_api_retries = max_api_retries
         self.temperature = temperature
+        self.reasoning_effort = reasoning_effort
         self.price = price
         self.timer = timer
         self.sleep = sleep
@@ -317,6 +319,8 @@ class ApproachC:
                                   "max_completion_tokens": self.max_completion_tokens}
         if self.temperature is not None:
             kwargs["temperature"] = self.temperature
+        if self.reasoning_effort is not None:
+            kwargs["reasoning_effort"] = self.reasoning_effort
         for attempt in range(self.max_api_retries + 1):
             t0 = self.timer()
             try:
@@ -518,6 +522,7 @@ def summarise(rows: list[PredictionRow], m: RunMetrics, counts: dict, bundle: Bu
         "caps": {"max_total_tokens": agent.max_total_tokens, "max_completion_tokens": agent.max_completion_tokens,
                  "max_api_retries": agent.max_api_retries, "bytes_per_token_floor": BYTES_PER_TOKEN_FLOOR},
         "temperature": agent.temperature,
+        "reasoning_effort": agent.reasoning_effort,
     }
 
 
@@ -585,7 +590,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-total-tokens", type=int, default=DEFAULT_MAX_TOTAL_TOKENS)
     ap.add_argument("--max-completion-tokens", type=int, default=DEFAULT_MAX_COMPLETION_TOKENS)
     ap.add_argument("--max-api-retries", type=int, default=2)
-    ap.add_argument("--temperature", type=int, default=0, help="integer; pass -1 to omit it from requests")
+    ap.add_argument("--temperature", type=int, default=-1, help="integer; -1 (default, DECISIONS 2.1) omits it from requests")
+    ap.add_argument("--reasoning-effort", choices=REASONING_CHOICES, default="none", help="sent as reasoning_effort; \"omit\" leaves it out (DECISIONS 2.1)")
     ap.add_argument("--price-in", type=int, default=None, help="input price, micro-USD per 1M tokens")
     ap.add_argument("--price-out", type=int, default=None, help="output price, micro-USD per 1M tokens")
     ap.add_argument("--price-cached", type=int, default=None, help="cached input price, micro-USD per 1M tokens")
@@ -596,7 +602,8 @@ def main(argv: list[str] | None = None) -> int:
     out = run_once(args.data_dir, args.db, client, model, treasury=args.treasury, run_id=args.run_id,
                    max_total_tokens=args.max_total_tokens, max_completion_tokens=args.max_completion_tokens,
                    max_api_retries=args.max_api_retries,
-                   temperature=None if args.temperature < 0 else args.temperature, price=_price(args))
+                   temperature=None if args.temperature < 0 else args.temperature,
+                   reasoning_effort=_reasoning_arg(args.reasoning_effort), price=_price(args))
     out.summary["client"] = "offline-mock (not a result)" if args.mock else "openai"
     write_outputs(out, args.out_dir)
     s = out.summary

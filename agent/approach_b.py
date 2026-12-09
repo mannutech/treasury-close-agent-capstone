@@ -603,7 +603,7 @@ def _pid(t: Transfer) -> str:
 class ApproachB:
     def __init__(self, layer: ToolLayer, client: Any, model: str = DEFAULT_MODEL, *, max_steps: int = 8,
                  max_tool_calls: int = 16, max_api_retries: int = 2, temperature: int | None = 0,
-                 price: Price | None = None, timer: Callable[[], int] = time.perf_counter_ns,
+                 reasoning_effort: str | None = None, price: Price | None = None, timer: Callable[[], int] = time.perf_counter_ns,
                  sleep: Callable[[int], None] = time.sleep):
         if max_steps < 1 or max_tool_calls < 0 or max_api_retries < 0:
             raise ValueError("caps must be non-negative and max_steps at least 1")
@@ -614,6 +614,7 @@ class ApproachB:
         self.max_tool_calls = max_tool_calls
         self.max_api_retries = max_api_retries
         self.temperature = temperature
+        self.reasoning_effort = reasoning_effort
         self.price = price
         self.timer = timer
         self.sleep = sleep
@@ -859,6 +860,8 @@ class ApproachB:
                                   "response_format": RESPONSE_FORMAT}
         if self.temperature is not None:
             kwargs["temperature"] = self.temperature
+        if self.reasoning_effort is not None:
+            kwargs["reasoning_effort"] = self.reasoning_effort
         for attempt in range(self.max_api_retries + 1):
             t0 = self.timer()
             try:
@@ -1150,6 +1153,7 @@ def summarise(rows: list[PredictionRow], ms: list[PaymentMetrics], model: str, a
         "caps": {"max_steps": agent.max_steps, "max_tool_calls": agent.max_tool_calls,
                  "max_api_retries": agent.max_api_retries},
         "temperature": agent.temperature,
+        "reasoning_effort": agent.reasoning_effort,
     }
 
 
@@ -1197,11 +1201,21 @@ def _api_reason(exc: Exception) -> str:
     return f"{type(exc).__name__}: {_SECRET_RE.sub('sk-***', str(exc))[:400]}"
 
 
-def smoke_check(client: Any, model: str, temperature: int | None = 0) -> SmokeResult:
+REASONING_CHOICES = ("omit", "none", "minimal", "low", "medium", "high")
+
+
+def _reasoning_arg(v: str) -> str | None:
+    return None if v == "omit" else v
+
+
+def smoke_check(client: Any, model: str, temperature: int | None = 0,
+                reasoning_effort: str | None = None) -> SmokeResult:
     """Two tiny calls: one must call a tool, one must return schema-valid JSON (DECISIONS s2)."""
     returned: list[str] = []
     detail: list[str] = []
-    extra = {} if temperature is None else {"temperature": temperature}
+    extra: dict[str, Any] = {} if temperature is None else {"temperature": temperature}
+    if reasoning_effort is not None:
+        extra["reasoning_effort"] = reasoning_effort
     tool = {"type": "function", "function": {
         "name": "echo_check", "description": "Echo a word back.", "strict": True,
         "parameters": {"type": "object", "properties": {"word": {"type": "string"}}, "required": ["word"],
@@ -1309,18 +1323,21 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--max-tool-calls", type=int, default=16)
     run.add_argument("--max-api-retries", type=int, default=2)
     run.add_argument("--max-total-tokens", type=int, default=None)
-    run.add_argument("--temperature", type=int, default=0, help="integer; pass -1 to omit it from requests")
+    run.add_argument("--temperature", type=int, default=-1, help="integer; -1 (default, DECISIONS 2.1) omits it from requests")
+    run.add_argument("--reasoning-effort", choices=REASONING_CHOICES, default="none", help="sent as reasoning_effort; \"omit\" leaves it out (DECISIONS 2.1)")
     run.add_argument("--price-in", type=int, default=None, help="input price, micro-USD per 1M tokens")
     run.add_argument("--price-out", type=int, default=None, help="output price, micro-USD per 1M tokens")
     run.add_argument("--price-cached", type=int, default=None, help="cached input price, micro-USD per 1M tokens")
     smoke = sub.add_parser("smoke", help="ONE live call pair: confirm tool calling and structured output")
     smoke.add_argument("--model", default=DEFAULT_MODEL)
-    smoke.add_argument("--temperature", type=int, default=0, help="integer; pass -1 to omit it from requests")
+    smoke.add_argument("--temperature", type=int, default=-1, help="integer; -1 (default, DECISIONS 2.1) omits it from requests")
+    smoke.add_argument("--reasoning-effort", choices=REASONING_CHOICES, default="none", help="sent as reasoning_effort; \"omit\" leaves it out (DECISIONS 2.1)")
     args = ap.parse_args(argv)
     logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
 
     if args.cmd == "smoke":
-        r = smoke_check(_openai_client(), args.model, None if args.temperature < 0 else args.temperature)
+        r = smoke_check(_openai_client(), args.model, None if args.temperature < 0 else args.temperature,
+                        _reasoning_arg(args.reasoning_effort))
         print(r.model_dump_json(indent=2))
         return 0 if (r.tool_calling_ok and r.structured_output_ok) else 1
 
@@ -1334,7 +1351,7 @@ def main(argv: list[str] | None = None) -> int:
                       invoice_dir=args.data_dir / "invoices", max_total_tokens=args.max_total_tokens,
                       max_steps=args.max_steps, max_tool_calls=args.max_tool_calls,
                       max_api_retries=args.max_api_retries, temperature=None if args.temperature < 0 else args.temperature,
-                      price=_price(args))
+                      reasoning_effort=_reasoning_arg(args.reasoning_effort), price=_price(args))
     finally:
         store.close()
     out.summary["client"] = "offline-mock (not a result)" if args.mock else "openai"
