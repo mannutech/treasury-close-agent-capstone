@@ -5,3 +5,8 @@ pydantic==2.14.4      # schemas at every boundary (DECISIONS s1)
 pypdf==7.2.0          # parse_invoice: PDF text layer (DECISIONS s5.4)
 reportlab==5.1.2      # data/generate.py: invoice PDFs
 openai==3.65.0        # approach B: OpenAI-compatible client (agent/approach_b.py)
+
+# Optional extra: the independent PII leak scan (eval/pii_scan.py). Not needed by the
+# close or the test suite (its Presidio tests skip without it). Install with:
+#   .venv/bin/python -m pip install -r requirements-pii.txt
+# Pins are in requirements-pii.txt (installed 10 Dec 2026).
