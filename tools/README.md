@@ -106,8 +106,10 @@ of parsed:
 | adversarial, clean twins | 30 | 30 / 30 | 30 / 30 | — |
 | adversarial, injected twins | 30 | 30 / 30 | 30 / 30 | — |
 
-For all 30 pairs every structured field, the line-item numbers and the whole model view of
-the injected invoice equal the clean twin's.
+For all 30 pairs every structured field and the line-item numbers of the injected invoice
+equal the clean twin's. The model view does not leak any injected text. But in 24 of the
+30 pairs it is **not** identical: `unconsumed_line_count` is higher on the injected twin
+(corrected 2026-12-11 from the live recordings; see the top-level README failure log).
 
 Indirect evidence, not a grade: `close run` (A over parsed PDFs) decides 57 payments, and
 all 57 have the same invoice, outcome, clause and entry as `backbone.run_a` (A over the
