@@ -67,7 +67,7 @@ flowchart LR
     T[USDC transfers] --> A
     I[Invoice PDFs] --> P[parse_invoice<br/>PII to vault tokens] --> A
     A[Approach A<br/>deterministic rules] -->|decided| D[Draft entries]
-    A -->|abstained| B[Approach B agent<br/>6 read-only tools]
+    A -->|abstained| B[Approach B agent<br/>7 read-only tools]
     B -->|resolve| D
     B -->|escalate| Q
     D --> Q[Approval queue]

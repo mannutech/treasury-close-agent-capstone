@@ -36,7 +36,7 @@ costs money and takes 30 to 60 minutes.
 
 ## Keep-alive, `.github/workflows/keepalive.yml`
 
-The free Render service sleeps when idle. A scheduled GitHub Actions workflow pings the demo every 5 minutes from 08:00 to 24:00 IST to keep it awake, so a reviewer does not wait for a cold start. It pings the demo only, and the schedule stays within Render's 750 free instance hours a month.
+The free Render service sleeps when idle. A scheduled GitHub Actions workflow pings the demo's `/healthz` every 5 minutes from 07:30 to 00:29 IST (02:00 to 18:59 UTC) to keep it awake, so a reviewer does not wait for a cold start. Each run is one short job, not a long-running workflow; stop it with "Disable workflow" in the Actions tab. It pings the demo only (the gateway wakes on the first agent run), and the schedule stays within Render's 750 free instance hours a month.
 
 ## LLM gateway, `gateway/app.py`
 
