@@ -170,7 +170,7 @@ def load_env_file(path: Path, env: dict) -> int:
     for line in path.read_text(encoding="utf-8").splitlines():
         key, sep, value = line.strip().removeprefix("export ").partition("=")
         key, value = key.strip(), value.strip().strip("'\"")
-        if sep and key.startswith("LANGFUSE_") and value and not env.get(key):
+        if sep and key.startswith("LANGFUSE_") and value and not env.get(key, "").strip():
             env[key] = value
             n += 1
     return n

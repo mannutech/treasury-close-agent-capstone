@@ -1300,6 +1300,19 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
   The code required `LANGFUSE_PROJECT_ID`, while Langfuse's own setup uses a
   public and secret key pair. It now accepts either, adds `https://` to a host
   given without a scheme, and `/ops` names any setting still missing.
+
+  Running the backfill took several tries, because it read keys only from the
+  shell and only from the folder it was run in. It now also reads a
+  git-ignored `.langfuse.env` from the current folder or from the checkout
+  that holds `--runs-dir`. A blank value set in the shell no longer hides the
+  file, and a failed run names the files it checked.
+
+  First real export, 2026-12-11: Langfuse accepted 3,337 spans and 45 scores,
+  status 200. Reading them back confirmed they arrived, not just that they
+  were accepted: B run 1 holds TOOL, GENERATION and AGENT observations, and
+  all 45 scores are there by id with the scorer's values. The old read
+  endpoints (`/traces`, `/scores`) return 410 since 2026-11-16, so the check
+  used `v2/observations` and `v3/scores`.
 - **2026-12-11 (demo, phase 3, uploads).**
   - **First test run: 2 of 22 new upload tests failed**, both in the tests.
     "USDC" as a vendor name is refused as shorter than 6 characters before
