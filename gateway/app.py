@@ -54,6 +54,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable
 
+from gateway.otel import Exporter, LangfuseConfig, Span, as_json, run_root_key, run_trace_key
+
 UPSTREAM_URL = "https://api.openai.com/v1/chat/completions"
 PINS_PATH = Path(__file__).with_name("pins.json")
 
@@ -292,8 +294,10 @@ class UpstreamTimeout(Exception):
 class Gateway:
     def __init__(self, cfg: Config, upstream: Callable[[bytes, int], tuple[int, bytes]] | None = None,
                  pins: dict | None = None, clock: Callable[[], float] = time.time,
-                 log: Callable[[str], None] | None = None):
+                 log: Callable[[str], None] | None = None, telemetry: Exporter | None = None):
         self.cfg = cfg
+        self.telemetry = telemetry
+        self._latencies: deque = deque(maxlen=500)
         self.pins = pins if pins is not None else load_pins()
         self.upstream = upstream if upstream is not None else (openai_upstream(cfg.api_key) if cfg.api_key else None)
         self.clock = clock
@@ -336,7 +340,9 @@ class Gateway:
                     "day": s.day, "tokens_used": s.day_tokens, "tokens_limit": self.cfg.daily_token_budget,
                     "smoke_calls": s.smoke_calls, "sandboxes": len(s.sandbox_runs),
                     "runs": sum(len(v) for v in s.sandbox_runs.values()), "inflight": s.inflight,
-                    "outcomes": dict(sorted(s.totals.items()))}
+                    "outcomes": dict(sorted(s.totals.items())),
+                    "latency_ms": _percentiles(sorted(self._latencies)),
+                    "telemetry": self.telemetry.status() if self.telemetry is not None else {"enabled": False}}
 
     # -- the main call
     def handle_completion(self, raw: bytes | None, length: int | None, headers) -> tuple[int, bytes]:
@@ -345,6 +351,7 @@ class Gateway:
         rid = self._req
         ctx = {"sandbox": "", "run": "", "ip": "", "model": "", "returned": "", "kind": ""}
         status, outcome, usage, up_status = 500, "error", {}, None
+        body, resp, authed, scanned = None, None, False, False
         try:
             if length is None:
                 raise Refusal(411, "length_required", "Content-Length is required")
@@ -352,6 +359,7 @@ class Gateway:
                 raise Refusal(413, "too_large", "request body too large")
             if not self.authed(headers):
                 raise Refusal(401, "unauthorized", "missing or wrong gateway token")
+            authed = True
             if not self.state.enabled:
                 raise Refusal(503, "disabled", "the gateway is switched off")
             try:
@@ -368,6 +376,7 @@ class Gateway:
             ctx.update(sandbox=sandbox, run=run, ip=ip)
             if EMAIL_RE.search(raw.decode("utf-8", "replace")):
                 raise Refusal(422, "pii_in_request", "request contains an email address")
+            scanned = True
             out_body = canonical(body).encode("utf-8")
             reserve = len(out_body) // 3 + body["max_completion_tokens"]
             self._admit(kind, sandbox, run, ip, reserve)
@@ -413,6 +422,15 @@ class Gateway:
             prompt_details = usage.get("prompt_tokens_details") or {}
             details = details if isinstance(details, dict) else {}
             prompt_details = prompt_details if isinstance(prompt_details, dict) else {}
+            latency_ms = int((self.clock() - start) * 1000)
+            if outcome == "ok":
+                self._latencies.append(latency_ms)
+            if authed and self.telemetry is not None:
+                try:
+                    self._export(rid, start, latency_ms, ctx, outcome, status, up_status, usage,
+                                 body if scanned else None, resp if outcome == "ok" else None)
+                except Exception:
+                    pass  # telemetry never breaks a call
             self._log(json.dumps({
                 "req": rid, "kind": ctx["kind"], "sandbox": self._h(ctx["sandbox"]), "run": self._h(ctx["run"]),
                 "ip": self._h(ctx["ip"]), "model": ctx["model"], "returned": ctx["returned"], "outcome": outcome,
@@ -421,6 +439,48 @@ class Gateway:
                 "total_tokens": usage.get("total_tokens"), "cached_tokens": prompt_details.get("cached_tokens"),
                 "reasoning_tokens": details.get("reasoning_tokens"),
                 "latency_ms": int((self.clock() - start) * 1000)}, sort_keys=True))
+
+    def _export(self, rid: int, start: float, latency_ms: int, ctx: dict, outcome: str, status: int,
+                up_status: int | None, usage: dict, body: dict | None, resp: bytes | None) -> None:
+        tel = self.telemetry
+        run, kind = ctx["run"], ctx["kind"]
+        live = kind == "b" and run and run != "smoke"
+        trace_key = run_trace_key(run) if live else (f"smoke:{self.state.day}" if kind == "smoke" else f"gateway:{int(start)}:{rid}")
+        start_ns = int(start * 1e9)
+        details = usage.get("completion_tokens_details") or {}
+        prompt_details = usage.get("prompt_tokens_details") or {}
+        attrs = {**tel.common(session=ctx["sandbox"] or None,  # the demo already sends a hash of the visitor id
+                              trace_name="agent run" if live else ("smoke check" if kind == "smoke" else "gateway call")),
+                 "langfuse.observation.type": "generation",
+                 "langfuse.observation.model.name": ctx["returned"] or ctx["model"] or None,
+                 "langfuse.user.id": self._h(ctx["ip"]) or None,
+                 "langfuse.observation.level": "DEFAULT" if outcome == "ok" else ("ERROR" if status >= 500 else "WARNING"),
+                 "langfuse.observation.status_message": outcome,
+                 "langfuse.observation.metadata.kind": kind or None,
+                 "langfuse.observation.metadata.outcome": outcome,
+                 "langfuse.observation.metadata.http_status": status,
+                 "langfuse.observation.metadata.upstream_status": up_status,
+                 "langfuse.observation.metadata.latency_ms": latency_ms,
+                 "langfuse.observation.metadata.model_requested": ctx["model"] or None}
+        if usage:
+            attrs["langfuse.observation.usage_details"] = as_json({
+                k: v for k, v in {"input": usage.get("prompt_tokens"), "output": usage.get("completion_tokens"),
+                                  "total": usage.get("total_tokens"),
+                                  "input_cached_tokens": prompt_details.get("cached_tokens"),
+                                  "output_reasoning_tokens": details.get("reasoning_tokens")}.items()
+                if isinstance(v, int)})
+        if tel.content and body is not None:
+            attrs["langfuse.observation.input"] = as_json(body.get("messages"))
+            attrs["langfuse.observation.model.parameters"] = as_json(
+                {k: body[k] for k in ("reasoning_effort", "max_completion_tokens") if k in body})
+        if tel.content and resp is not None:
+            try:
+                attrs["langfuse.observation.output"] = as_json((json.loads(resp).get("choices") or [{}])[0].get("message"))
+            except (ValueError, AttributeError):
+                pass
+        tel.add(Span(trace_key=trace_key, span_key=f"gw:{trace_key}:{start_ns}:{rid}", name="chat.completions",
+                     start_ns=start_ns, end_ns=start_ns + latency_ms * 1_000_000, attrs=attrs,
+                     parent_key=run_root_key(run) if live else None, error=status >= 500))
 
     def _admit(self, kind: str, sandbox: str, run: str, ip: str, reserve: int) -> None:
         cfg, s = self.cfg, self.state
@@ -541,14 +601,20 @@ def make_handler(gw: Gateway):
     return Handler
 
 
+def _percentiles(xs: list[int]) -> dict:
+    if not xs:
+        return {"n": 0, "p50": None, "p95": None}
+    return {"n": len(xs), "p50": xs[(len(xs) - 1) // 2], "p95": xs[min(len(xs) - 1, (len(xs) * 95) // 100)]}
+
+
 def main() -> None:
     cfg = Config.from_env()
-    gw = Gateway(cfg)
+    gw = Gateway(cfg, telemetry=Exporter(LangfuseConfig.from_env(), "treasury-close-llm-gateway"))
     port = int(os.environ.get("PORT", "8080"))
     server = ThreadingHTTPServer(("0.0.0.0", port), make_handler(gw))
     print(json.dumps({"event": "start", "port": port, "enabled": False,
                       "key_configured": gw.upstream is not None, "tokens": len(cfg.tokens),
-                      "admin": bool(cfg.admin_token)}), file=sys.stderr, flush=True)
+                      "admin": bool(cfg.admin_token), "langfuse": gw.telemetry.enabled}), file=sys.stderr, flush=True)
     server.serve_forever()
 
 

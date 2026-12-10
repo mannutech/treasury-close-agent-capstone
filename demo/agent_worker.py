@@ -84,7 +84,8 @@ class EventLog:
         self.path, self.redactor, self.clock, self.t0 = Path(path), redactor, clock, clock()
 
     def __call__(self, kind: str, **data) -> None:
-        rec = {"type": kind, "ms": int((self.clock() - self.t0) * 1000), **self.redactor.obj(data)}
+        rec = {"type": kind, "ms": int((self.clock() - self.t0) * 1000), "at": round(time.time(), 3),
+               **self.redactor.obj(data)}
         with self.path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(rec, sort_keys=True) + "\n")
 

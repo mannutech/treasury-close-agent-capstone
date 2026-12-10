@@ -30,6 +30,7 @@ import os
 import re
 import shutil
 import threading
+import time
 from contextlib import redirect_stdout
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -38,9 +39,10 @@ from urllib.parse import parse_qs, urlparse
 
 from backbone.journal import format_usdc
 from data.generate import main as generate_main
-from demo import views
+from demo import ops, views
 from demo.jobs import AgentRunner, abstentions, read_events
 from demo.sandbox import Limits, Sandbox, SandboxRefused, Sandboxes
+from gateway.otel import Exporter, LangfuseConfig
 from tools.clock import StepClock
 from tools.layer import ToolLayer
 from tools.pii import ScrubFilter, Vault
@@ -80,11 +82,15 @@ class Site:
 
     def __init__(self, workdir: Path, *, gateway_url: str = "", gateway_token: str = "",
                  origins: tuple[str, ...] = (), secure_cookie: bool = False, limits: Limits | None = None,
-                 runner_kw: dict | None = None):
+                 runner_kw: dict | None = None, telemetry: Exporter | None = None):
+        self.started = time.time()
         self.workdir = Path(workdir)
+        self.gateway_url, self._gateway_token = gateway_url, gateway_token
+        self.telemetry = telemetry if telemetry is not None else Exporter(LangfuseConfig(), "treasury-close-demo")
         self.data_dir, self.template_db, self.boot = build_template(self.workdir / "base")
         self.sandboxes = Sandboxes(self.workdir / "sandboxes", self.template_db, limits)
-        self.runner = AgentRunner(self.sandboxes, self.data_dir, gateway_url, gateway_token, **(runner_kw or {}))
+        self.runner = AgentRunner(self.sandboxes, self.data_dir, gateway_url, gateway_token,
+                                  **{"telemetry": self.telemetry, **(runner_kw or {})})
         self.origins = set(origins)
         self.secure_cookie = secure_cookie
         self.lock = threading.Lock()
@@ -109,7 +115,7 @@ form.inline{display:inline} input[type=text]{width:140px}
 """
 
 NAV = ('<nav><a href="/">Overview</a><a href="/queue">Approval queue</a><a href="/agent">Live agent</a>'
-       '<a href="/report">Close report</a><a href="/results">Evaluation results</a></nav>')
+       '<a href="/report">Close report</a><a href="/results">Evaluation results</a><a href="/ops">Ops</a></nav>')
 
 
 def page(title: str, body: str, refresh: int | None = None) -> bytes:
@@ -392,6 +398,8 @@ def make_handler(site: Site):
             qs = parse_qs(url.query)
             if url.path == "/healthz":
                 return self._send(b"ok", ctype="text/plain")
+            if url.path == "/ops":
+                return self._send(page("Operations", ops.ops_html(site)))
             if url.path == "/results":
                 body = (render_markdown(FINAL_REPORT.read_text()) if FINAL_REPORT.exists()
                         else "<p>runs/final/final_report.md is not in this build.</p>")
@@ -437,6 +445,10 @@ def make_handler(site: Site):
             length = min(int(self.headers.get("Content-Length") or 0), 4096)
             form = parse_qs(self.rfile.read(length).decode("utf-8", "replace"))
             field = lambda k: form.get(k, [""])[0]
+            if path == "/ops/gateway":
+                usage = (ops.fetch_usage(site.gateway_url, site._gateway_token) if site.runner.configured
+                         else {"error": "the live agent is not configured on this server"})
+                return self._send(page("Operations", ops.ops_html(site, usage)))
             if path == "/sandbox":
                 try:
                     with site.lock:
@@ -494,9 +506,10 @@ def main() -> None:
         f"http://localhost:{port}", f"http://127.0.0.1:{port}")
     site = Site(workdir, gateway_url=os.environ.get("GATEWAY_URL", ""),
                 gateway_token=os.environ.get("GATEWAY_TOKEN", ""), origins=origins,
-                secure_cookie=all(o.startswith("https://") for o in origins))
+                secure_cookie=all(o.startswith("https://") for o in origins),
+                telemetry=Exporter(LangfuseConfig.from_env(), "treasury-close-demo"))
     print("template close:", site.boot, "| live agent:", "configured" if site.runner.configured else "off",
-          "| origins:", ", ".join(origins), flush=True)
+          "| origins:", ", ".join(origins), "| langfuse:", "on" if site.telemetry.enabled else "off", flush=True)
     server = ThreadingHTTPServer(("0.0.0.0", port), make_handler(site))
     print(f"serving on http://localhost:{port}", flush=True)
     server.serve_forever()

@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Callable
 
 from demo.sandbox import Sandbox, SandboxRefused, Sandboxes
+from demo.telemetry import export_run
 from tools.storage import Store
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -49,6 +50,9 @@ class Job:
     started: float = 0.0
     ended: float | None = None
     stored: bool = False            # shown again from an earlier run, not spent
+    calls: int | None = None        # model calls answered (None: unknown)
+    tokens: int | None = None
+    decision: str | None = None     # resolve | escalate, when done
 
 
 def fetch_health(url: str, timeout: float = 20) -> dict:
@@ -108,7 +112,7 @@ class AgentRunner:
     def __init__(self, sandboxes: Sandboxes, data_dir: Path, gateway_url: str = "", gateway_token: str = "",
                  *, wake_timeout_s: int = 90, run_timeout_s: int = 120,
                  health: Callable[[str], dict] = fetch_health, python: str = sys.executable,
-                 worker: Path = WORKER, background: bool = True):
+                 worker: Path = WORKER, background: bool = True, telemetry=None):
         self.sandboxes = sandboxes
         self.data_dir = Path(data_dir)
         self.gateway_url = gateway_url
@@ -119,6 +123,7 @@ class AgentRunner:
         self.python = python
         self.worker = worker
         self.background = background
+        self.telemetry = telemetry
         self.jobs: dict[str, Job] = {}
         self._lock = threading.Lock()
 
@@ -202,6 +207,8 @@ class AgentRunner:
                 self._note(job, "end", **end)
             job.status = end.get("status", "failed")
             calls = end.get("calls", -1)
+            job.calls = calls if isinstance(calls, int) and calls >= 0 else None
+            job.tokens, job.decision = end.get("tokens"), end.get("decision")
         except Exception:
             job.status = "failed"
             calls = -1
@@ -209,3 +216,5 @@ class AgentRunner:
             job.ended = time.time()
             # Refund only a run known to have made no answered model call (-1 means unknown: no refund).
             self.sandboxes.finish_run(sb, refund=calls == 0)
+            if job.status not in ("switched_off",):
+                export_run(self.telemetry, job, sb.key, read_events(job.events))

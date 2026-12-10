@@ -97,10 +97,11 @@ class PinsAndBoundaryTests(unittest.TestCase):
         self.assertEqual(gw_app.EMAIL_RE.pattern, _EMAIL_ANYWHERE.pattern)
 
     def test_gateway_imports_nothing_from_the_project(self):
-        tree = ast.parse(gw_app.Path(gw_app.__file__).read_text())
-        mods = {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
-        mods |= {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
-        self.assertFalse(mods & {"agent", "tools", "backbone", "eval", "demo", "data", "policy"}, mods)
+        for path in (gw_app.Path(gw_app.__file__), gw_app.Path(gw_app.__file__).with_name("otel.py")):
+            tree = ast.parse(path.read_text())
+            mods = {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module}
+            mods |= {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+            self.assertFalse(mods & {"agent", "tools", "backbone", "eval", "demo", "data", "policy"}, (path, mods))
 
 
 class SwitchAndAuthTests(unittest.TestCase):

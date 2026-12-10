@@ -101,6 +101,8 @@ jobs:
           curl -fs -b jar http://localhost:8000/queue | grep -q "Approval queue"
           curl -fs -b jar http://localhost:8000/agent | grep -q "not configured"
           curl -fs http://localhost:8000/results | grep -q "Headline"
+          curl -fs http://localhost:8000/ops | grep -q "Live agent on this server"
+          curl -fs http://localhost:8000/ops | grep -q "off (no LANGFUSE_"
           docker exec demo python -c "import agent.approach_b, openai"
           echo "demo: landing, sandbox via same-origin POST only, overview, queue, agent page, results"
           docker logs demo
@@ -121,6 +123,7 @@ jobs:
           ! grep -E '^/app/(agent|tools|backbone|data|eval|demo|policy)' /tmp/ls.txt
           ! grep -qE 'make_pins|\.env' /tmp/ls.txt
           grep -q '^pins.json$' /tmp/ls.txt
+          grep -q '^otel.py$' /tmp/ls.txt
 
       - name: Smoke-test the running gateway (no key, no network)
         run: |

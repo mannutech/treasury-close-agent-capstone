@@ -10,6 +10,7 @@ COPY agent agent
 COPY backbone backbone
 COPY data data
 COPY demo demo
+COPY gateway/__init__.py gateway/otel.py gateway/
 COPY policy policy
 COPY tools tools
 COPY runs/final/final_report.md runs/final/final_report.md
