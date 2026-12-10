@@ -174,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{len(spans)} spans, {len(scores)} scores written to {args.dry_run}")
         return 0
     if not cfg.enabled:
-        print("set LANGFUSE_HOST (https), LANGFUSE_PROJECT_ID and LANGFUSE_SECRET_KEY first", file=sys.stderr)
+        print("Langfuse settings missing from this shell's environment: " + ", ".join(cfg.missing()), file=sys.stderr)
         return 2
     exp = Exporter(cfg, "treasury-close-eval", background=False, max_queue=10**6, batch=200)
     spans, scores = build(args.runs_dir, exp)
