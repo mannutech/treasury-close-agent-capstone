@@ -1,0 +1,33 @@
+# Keeps the free Render demo awake while reviewers may visit.
+# Render's free services sleep after 15 idle minutes. This pings the demo
+# only (not the gateway) every 5 minutes, 02:00-18:59 UTC (07:30-00:29 IST),
+# so the workspace stays inside Render's 750 free instance hours a month.
+# The gateway wakes on the first agent run; the run page says so.
+# Each run is one short job, not a long-running workflow. Stop it with
+# "Disable workflow" in the Actions tab, or delete this file.
+name: keep-alive
+
+on:
+  schedule:
+    - cron: "*/5 2-18 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: true
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Ping the demo
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 90 --retry 2 \
+            https://treasury-close-demo.onrender.com/healthz || true)
+          echo "demo /healthz: $code"
+          # A failed ping is a warning, not a failure, so an outage does not
+          # send an email every 5 minutes.
+          [ "$code" = "200" ] || echo "::warning::demo answered $code"
