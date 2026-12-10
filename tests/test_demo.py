@@ -230,6 +230,11 @@ class SandboxPageTests(ServerMixin, unittest.TestCase):
         self.assertEqual(conn.getresponse().status, 403, "no Origin header at all")
         conn.close()
 
+    def test_referrer_policy_lets_browsers_send_the_origin(self):
+        # Browsers send "Origin: null" on form posts from a no-referrer page, so every button was refused.
+        _, _, headers = self.c.get("/")
+        self.assertEqual(headers["Referrer-Policy"], "same-origin")
+
     def test_sandboxes_are_private(self):
         other = Client(self.port)
         other.open_sandbox()

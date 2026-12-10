@@ -1321,6 +1321,16 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
   The backfill now asks Langfuse first and sends nothing if the traces are
   already there, unless `--resend` is passed. The duplicates remain until
   the 9 traces are deleted in Langfuse.
+- **2026-12-11 (demo buttons).** The owner reported that the sandbox
+  buttons did nothing on the live site. In Chrome, every POST was refused
+  with "Requests must come from this site's own pages". The pages sent
+  `Referrer-Policy: no-referrer`, which makes browsers send `Origin: null` on
+  form posts, so the strict Origin check refused them. Every live check had
+  used curl with an explicit Origin header, and so had the CI smoke test,
+  which is why this shipped in phase 2 and went unnoticed. The policy is now
+  `same-origin`: the site's own posts carry its real Origin, and nothing is
+  sent to other sites. A test pins the header, and the fix was checked by
+  clicking the button in a real browser.
 - **2026-12-11 (demo, phase 3, uploads).**
   - **First test run: 2 of 22 new upload tests failed**, both in the tests.
     "USDC" as a vendor name is refused as shorter than 6 characters before
