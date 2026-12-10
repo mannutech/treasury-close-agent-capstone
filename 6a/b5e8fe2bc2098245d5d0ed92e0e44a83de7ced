@@ -1,0 +1,36 @@
+render.yaml
+  s_0c781aea3e87c2::t_a22322399fb36a 1,3,10-41
+gateway/pins.json
+  s_0c781aea3e87c2::t_59661847a8ba71 1-20
+gateway/make_pins.py
+  s_0c781aea3e87c2::t_59661847a8ba71 1-54
+README.md
+  s_0c781aea3e87c2::t_fc82684073fa9c 134-198,1078-1093
+gateway/app.py
+  s_0c781aea3e87c2::t_19c7c2ad40e198 1-375,379-394,396-410,412-413,416-556
+  s_0c781aea3e87c2::t_59661847a8ba71 376-378,395,411,414-415
+gateway/Dockerfile
+  s_0c781aea3e87c2::t_a22322399fb36a 1-10
+tests/test_gateway.py
+  s_0c781aea3e87c2::t_a1e534d17c5cc6 1-74,76-446
+  s_0c781aea3e87c2::t_972d7a2fb8c7ca 75
+.github/workflows/ci.yml
+  s_0c781aea3e87c2::t_a22322399fb36a 49-51,100-113,117-133
+  s_0c781aea3e87c2::t_fc82684073fa9c 114-116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6ab5e8fe2bc2098245d5d0ed92e0e44a83de7ced",
+  "prompts": {},
+  "sessions": {
+    "s_0c781aea3e87c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a02534f-6e5c-49d7-9cc0-c4fa3733260c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
