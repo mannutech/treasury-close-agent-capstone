@@ -38,7 +38,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from backbone.journal import format_usdc
-from demo import boot, ops, views
+from demo import boot, guide, ops, views
 from demo.jobs import AgentRunner, abstentions, read_events
 from demo.sandbox import Limits, Sandbox, SandboxRefused, Sandboxes
 from demo.uploads import MAX_BYTES, Uploader
@@ -91,11 +91,25 @@ form.inline{display:inline} input[type=text]{width:140px}
 .stats td{font-size:15px} pre{background:#f4f4f6;padding:10px;overflow:auto;white-space:pre-wrap}
 .badge{background:#3b4cca;color:#fff;border-radius:4px;padding:0 5px;font-size:11px;margin-left:4px}
 .step{border-left:3px solid #ccd;padding:2px 10px;margin:8px 0}
+nav{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;padding-bottom:8px;border-bottom:1px solid #e3e3e8}
+nav a{margin:0} nav .eng{margin-left:auto;font-size:12px;color:#666} nav .eng a{margin-left:8px}
+.lead{font-size:17px} .small{font-size:13px;color:#555}
+.hero{background:#f4f6fb;border-radius:8px;padding:4px 16px;margin:8px 0 4px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:10px 0}
+.card{border:1px solid #dcdfe8;border-radius:8px;padding:10px 12px;background:#fff}
+.card p{margin:6px 0 8px;font-size:14px}
+.tag{background:#eef2ff;color:#2a3d99;border-radius:10px;padding:1px 8px;font-size:12px;font-weight:600}
+.tour-box{border:1px solid #c9d3f5;background:#f7f9ff;border-radius:8px;padding:8px 14px;margin:10px 0}
+ol.tour li{margin:4px 0}
+.takeaway{border-left:4px solid #3b6fd8;background:#f7f9ff;padding:8px 12px;margin:12px 0}
+button.primary{background:#3b6fd8;color:#fff;border:0;border-radius:6px;padding:7px 14px;font-size:15px}
+details{margin:8px 0} summary{cursor:pointer;font-weight:600}
 """
 
-NAV = ('<nav><a href="/">Overview</a><a href="/upload">Upload invoices</a><a href="/queue">Approval queue</a>'
-       '<a href="/agent">Live agent</a><a href="/report">Close report</a>'
-       '<a href="/results">Evaluation results</a><a href="/ops">Ops</a></nav>')
+NAV = ('<nav><a href="/start">Start here</a><a href="/">Your sandbox</a><a href="/agent">Agent</a>'
+       '<a href="/queue">Approvals</a><a href="/upload">Uploads</a><a href="/capstone">The capstone</a>'
+       '<a href="/results">Evaluation results</a>'
+       '<span class=eng>for engineers:<a href="/report">Close report</a><a href="/ops">Ops</a></span></nav>')
 
 
 def page(title: str, body: str, refresh: int | None = None) -> bytes:
@@ -149,21 +163,7 @@ def render_markdown(md: str) -> str:
 
 
 def landing_html(notice: str = "") -> str:
-    return f"""{notice}
-<p class=note>A month-end close for a stablecoin treasury, on <b>synthetic data</b>: 120 USDC
-payments out, 120 vendor invoices as PDFs. The rules (approach A) match each payment to an
-invoice, draft the journal entry, and send anything ambiguous to a person. On those
-abstentions you can run the <b>AI agent (approach B) live</b>: it reads the evidence through
-read-only tools and proposes an entry or escalates. <b>Nothing is posted or paid</b>: every
-entry is a draft, and approval is a named human's, bound to the exact draft version.</p>
-<p>You get a private sandbox: your own copy of the close, which nobody else sees. It lasts while
-you use it and is deleted after two hours idle, or when the server sleeps.</p>
-<form method=post action="/sandbox"><input type=hidden name=mode value=full>
-<button>Open my sandbox</button> <span class=mono>with all 120 invoices</span></form>
-<form method=post action="/sandbox"><input type=hidden name=mode value=empty>
-<button>Open an empty sandbox</button> <span class=mono>payments only: upload the invoices yourself, from
-the sample pack or your own PDFs</span></form>
-<p>Or read the <a href="/results">evaluation results</a> of the rules, the agent and a single prompt.</p>"""
+    return guide.start_html(notice)
 
 
 def overview_html(site: "Site", sb: Sandbox, s: dict, flash: str = "") -> str:
@@ -178,7 +178,8 @@ def overview_html(site: "Site", sb: Sandbox, s: dict, flash: str = "") -> str:
     stats = "".join(f"<tr><td>{e(k)}</td><td class=num>{e(str(v))}</td></tr>" for k, v in rows)
     agent = (f"You have <b>{site.sandboxes.runs_left(sb)}</b> agent run(s) left."
              if site.runner.configured else "The live agent is not configured on this server.")
-    return f"""{flash}
+    return f"""{flash}{guide.tour_html(site.sandboxes.runs_left(sb), site.runner.configured,
+                                         sum(a["payment_id"] in guide.PICKS for a in abstentions(sb.db)))}
 <p class=note>Your private sandbox, started with <b>{e(MODE_LABEL[sb.mode])}</b>; version {sb.generation},
 {len(sb.accepted_uploads())} upload(s) accepted. The rules decided most payments and abstained on the rest;
 those are the exceptions. {agent} Open <a href="/agent">Live agent</a> to run approach B on one, then see its
@@ -238,6 +239,16 @@ def agent_html(site: "Site", sb: Sandbox, flash: str = "") -> str:
     items = abstentions(sb.db)
     can_run = site.runner.configured and site.sandboxes.runs_left(sb) > 0 and sb.state == "idle"
     rows = []
+
+    def run_button(a: dict) -> str:
+        job_id = sb.jobs.get(a["payment_id"])
+        if job_id:
+            return f"<a href='/agent/job/{job_id}'>view the run</a>"
+        if can_run:
+            return (f"<form class=inline method=post action='/agent/run'><input type=hidden name=payment "
+                    f"value='{e(a['payment_id'])}'><button class=primary>Run the agent on this one</button></form>")
+        return ""
+
     for a in items:
         job_id = sb.jobs.get(a["payment_id"])
         if a["agent"] and not a["agent"].startswith("interrupted") and job_id:
@@ -252,7 +263,8 @@ def agent_html(site: "Site", sb: Sandbox, flash: str = "") -> str:
         else:
             action = f"<a href='/agent/job/{job_id}'>last attempt</a>" if job_id else ""
         rows.append(f"<tr><td class=mono title='{e(a['payment_id'])}'>{e(a['payment_id'][:18])}…</td>"
-                    f"<td class=num>{e(format_usdc(a['amount_raw']))}</td><td>{e(a['reason'])}</td>"
+                    f"<td class=num>{e(format_usdc(a['amount_raw']))}</td><td>{e(guide.reason(a['reason']))}"
+                    f"<br><span class=mono>{e(a['reason'])}</span></td>"
                     f"<td class=mono>{e(', '.join(a['candidates']) or 'none')}</td><td>{e(a['agent'])}</td>"
                     f"<td>{action}</td></tr>")
     if not site.runner.configured:
@@ -263,14 +275,18 @@ def agent_html(site: "Site", sb: Sandbox, flash: str = "") -> str:
                   f"{site.sandboxes.limits.runs_per_sandbox}.{busy} One run handles one payment and makes a few "
                   f"model calls through the LLM gateway. If the gateway is switched off, the run is not counted.</p>")
     return f"""{flash}{status}
+{guide.picks_html(items, run_button)}
+<details><summary>What the agent can and cannot do</summary>
 <p>Approach B is a bounded agent: at most 8 model steps and 16 calls to <b>read-only</b> tools
 (the payment, the payee's invoices, related payments, a deterministic comparison, the policy).
 It never does arithmetic and never decides a match by itself: amounts and accounts come from the
 same code as the rules, and its proposal is validated before anything is drafted. It can only
 draft or escalate; a person approves. Settings as evaluated: <code>gpt-6-luna</code>,
-<code>reasoning_effort="none"</code>, no temperature.</p>
-<h2>The rules' abstentions ({len(items)})</h2>
-<table><tr><th>payment</th><th>amount</th><th>why the rules abstained</th><th>candidates</th>
+<code>reasoning_effort="none"</code>, no temperature.</p></details>
+<h2>Every payment the rules gave up on ({len(items)})</h2>
+<p class=small>The rules stop whenever the evidence does not single out one answer. These are the cases the
+agent may try.</p>
+<table><tr><th>payment</th><th>amount</th><th>why the rules stopped</th><th>candidates</th>
 <th>agent</th><th></th></tr>{''.join(rows)}</table>"""
 
 
@@ -321,7 +337,8 @@ def _end_html(ev: dict) -> str:
         what = (f"<b>Drafted</b> <span class=badge>agent:B</span> {e(d['outcome'])} under "
                 f"{e(str(ev.get('clause_id')))}, invoice {e(str(ev.get('invoice_id')))}: Dr {e(d['debit'])} "
                 f"{e(d['amount'])}, draft {d['draft_id']} v{d['version']}. {nxt}")
-    return (f"<p class='note ok'>{what}</p><p>Explanation: {e(str(ev.get('explanation', '')))}</p>"
+    return (f"<p class='note ok'>{what}</p>{guide.takeaway_html(ev)}<p>The agent's explanation: "
+            f"{e(str(ev.get('explanation', '')))}</p>"
             f"<p class=mono>{ev.get('steps')} model step(s), {ev.get('tool_calls')} tool call(s), "
             f"{ev.get('tokens')} tokens, model {e(', '.join(ev.get('models') or []))}</p>")
 
@@ -494,9 +511,17 @@ def make_handler(site: Site):
                 return self._send(b"ok", ctype="text/plain")
             if url.path == "/ops":
                 return self._send(page("Operations", ops.ops_html(site)))
+            if url.path == "/start":
+                return self._send(page("Month-end close demo", landing_html()))
+            if url.path == "/capstone":
+                return self._send(page("The capstone at a glance",
+                                       guide.capstone_html(os.environ.get("LANGFUSE_PROJECT_URL", ""))))
             if url.path == "/results":
-                body = (render_markdown(FINAL_REPORT.read_text()) if FINAL_REPORT.exists()
-                        else "<p>runs/final/final_report.md is not in this build.</p>")
+                body = (f"<div class=takeaway>{guide.ONE_LINE} The plain-language version is on "
+                        f"<a href='/capstone'>the capstone at a glance</a>; below is the full recorded report, "
+                        f"with every metric as a median and its range over the 3 runs.</div>"
+                        + (render_markdown(FINAL_REPORT.read_text()) if FINAL_REPORT.exists()
+                           else "<p>runs/final/final_report.md is not in this build.</p>"))
                 return self._send(page("Evaluation results (recorded)", body))
             sid = self._sid()
             sb = site.sandboxes.get(sid)

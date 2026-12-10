@@ -301,6 +301,15 @@ class OpsGatewayPanelTests(unittest.TestCase):
 
 
 class BackfillTests(unittest.TestCase):
+    def setUp(self):
+        # Run from an empty folder: a developer's own .langfuse.env in the checkout must not leak in.
+        import os
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        cwd = os.getcwd()
+        os.chdir(tmp.name)
+        self.addCleanup(os.chdir, cwd)
+
     def runs(self) -> Path:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

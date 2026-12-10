@@ -216,6 +216,44 @@ class SandboxPageTests(ServerMixin, unittest.TestCase):
         for path in ("/", "/queue", "/queue?all=1", "/report", "/agent", "/results", "/healthz"):
             self.assertEqual(self.c.get(path)[0], 200, path)
 
+    def test_reviewer_guide_pages(self):
+        anon = Client(self.port)
+        for path in ("/start", "/capstone"):
+            status, body, headers = anon.get(path)
+            self.assertEqual(status, 200, path)
+            self.assertNotIn("Set-Cookie", headers)
+            self.assertIn("<svg", body)  # the results chart, inline (no script, CSP-safe)
+            self.assertIn("zero wrong entries", body)
+            self.assertNotIn("<script", body)
+        _, cap, _ = anon.get("/capstone")
+        for text in ("What was covered", "What was left out", "How to check the claims", "unpriced"):
+            self.assertIn(text, cap)
+        _, start, _ = anon.get("/start")
+        self.assertIn('href="/capstone"', start)
+        self.assertIn("Open my sandbox", start)
+        _, res, _ = anon.get("/results")
+        self.assertIn("capstone at a glance", res)
+        self.assertIn("Headline", res)
+
+    def test_tour_picks_and_plain_reasons(self):
+        from demo import guide
+        _, home, _ = self.c.get("/")
+        self.assertIn("Guided tour", home)
+        self.assertIn("picked cases", home)
+        _, agent, _ = self.c.get("/agent")
+        self.assertIn("Start with these two", agent)
+        for label, _ in guide.PICKS.values():
+            self.assertIn(label, agent)
+        self.assertIn("two or more invoices fit equally well", agent)
+        self.assertIn("multiple_invoice_candidates", agent)  # the code stays visible, in small print
+        # every pick is one of the template close's abstentions
+        present = {a["payment_id"] for a in abstentions(self.site.sandboxes.get(self.c.sid).db)}
+        self.assertLessEqual(set(guide.PICKS), present)
+        # every reason code the rules and tools can produce has plain words
+        from backbone.matcher import ABSTAIN_REASONS
+        from tools.layer import EXCEPTION_REASONS
+        self.assertLessEqual(set(ABSTAIN_REASONS) | set(EXCEPTION_REASONS), set(guide.REASONS))
+
     def test_overview_counts_match_the_close(self):
         _, body, _ = self.c.get("/")
         self.assertIn("<td class=num>120</td>", body)  # transfers
@@ -425,6 +463,7 @@ class LiveAgentTests(ServerMixin, unittest.TestCase):
         _, trace, _ = self.c.get(f"/agent/job/{job.id}")
         self.assertIn("list_payee_invoices", trace)
         self.assertIn("Drafted", trace)
+        self.assertIn("What this shows", trace)
         self.assertNotIn("http-equiv=refresh", trace)
         _, q, _ = self.c.get("/queue")
         self.assertIn("approval<span class=badge>agent:B</span>", q)

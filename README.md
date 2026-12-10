@@ -12,6 +12,7 @@ waits for a named human approval.** All data is synthetic.
 | | |
 |---|---|
 | **Live demo** (your own sandbox: rules, approval queue, live agent) | https://treasury-close-demo.onrender.com |
+| **The capstone at a glance** (result, covered vs left out, how to verify) | https://treasury-close-demo.onrender.com/capstone |
 | **Ops page** (runs, latency, gateway usage, telemetry health) | https://treasury-close-demo.onrender.com/ops |
 | **CI** (tests + mock A/B/C eval on every push) | https://github.com/mannutech/treasury-close-agent-capstone/actions/workflows/ci.yml |
 | **Final results** (live runs on `gpt-6-luna`) | [`runs/final/final_report.md`](runs/final/final_report.md) |
@@ -209,6 +210,14 @@ outside the capstone's scope (PROBLEM_STATEMENT s10 says no web UI), was added
 after the results were final, and changes nothing in `agent/`, `backbone/`,
 `tools/` or `eval/`. Plan: `production/DEMO_PLAN.md`; this is phases 2
 and 3.
+
+For a reviewer, the site starts at **`/start`**: the question, the three
+approaches, the result as a chart, and a 5-minute guided tour. The tour
+features two picked cases from the recorded runs: one the agent resolved in
+all 3 runs, and one that went to a person in all 3. **`/capstone`** puts the
+results, what was covered, what was left out, and how to check each claim on
+one page (`demo/guide.py`). Its figures are the recorded medians, written
+into the page, not computed live.
 
 - **A private sandbox per visitor.**
   - At boot the server generates the seeded data and builds two template
