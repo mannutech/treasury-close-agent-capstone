@@ -1,0 +1,8 @@
+# Render Blueprint: one free web service built from the Dockerfile.
+services:
+  - type: web
+    name: treasury-close-demo
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    autoDeploy: true

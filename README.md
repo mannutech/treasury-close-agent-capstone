@@ -33,6 +33,36 @@ for i in 1 2 3 4 5; do .venv/bin/python -m backbone.run_a --out runs/a/$i.jsonl;
     --predictions runs/a/{1,2,3,4,5}.jsonl --approach A --out runs/a/result.json
 ```
 
+## Hosted demo, `demo/app.py`
+
+A minimal web view over approach A and the approval queue, on synthetic data.
+It sits outside the capstone's scope (PROBLEM_STATEMENT s10 says no web UI),
+was added after the results were final, and changes nothing in `backbone/`,
+`tools/` or `eval/`. It calls no model and reads no key: B and C appear only as
+the recorded `runs/final/final_report.md`.
+
+- Overview counts. The approval queue: approve or reject under your name. Each
+  approval is bound to the draft version, and the payee is re-identified only
+  on the decision. The close report, the evaluation results, and "Reset demo",
+  which regenerates the seeded data and reruns the close in about a second.
+- Stdlib `http.server`, one lock around every request, everything
+  HTML-escaped. No route posts, pays or approves in bulk. 11 tests in
+  `tests/test_demo.py` drive a real server over HTTP; 6 of 6 deliberate
+  breakages are caught.
+- Anyone with the link can approve drafts in the demo. It is synthetic data,
+  and a reset or a restart puts it back. Do not point it at real data: it has
+  no sign-in.
+
+```
+.venv/bin/python -m demo.app                     # http://localhost:8000
+docker build -t treasury-close-demo . && docker run -p 8000:8000 treasury-close-demo
+```
+
+**Host it on Render (free).** Sign in at render.com with GitHub. Choose New >
+Blueprint, pick this repository, and apply. `render.yaml` builds the
+`Dockerfile` and checks `/healthz`. The free tier sleeps when idle, so the
+first visit takes about 30 seconds to wake. Data resets on every restart.
+
 ## Final results, 2026-12-10
 
 Full tables: `runs/final/final_report.md` (built by `eval.final_report` from

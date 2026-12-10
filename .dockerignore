@@ -1,0 +1,7 @@
+.env
+.venv
+.git
+**/__pycache__
+data/out
+runs
+!runs/final/final_report.md
