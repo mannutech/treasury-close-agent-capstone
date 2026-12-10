@@ -10,6 +10,16 @@ services:
     buildFilter:
       ignoredPaths:
         - gateway/**
+    envVars:
+      - key: PUBLIC_ORIGIN       # every POST must carry this Origin; https also makes the cookie Secure
+        value: https://treasury-close-demo.onrender.com
+      - key: GATEWAY_URL         # free services cannot use the private network, so the public URL
+        value: https://treasury-close-llm-gateway.onrender.com
+      - key: GATEWAY_TOKEN       # the gateway's generated token, read from that service
+        fromService:
+          type: web
+          name: treasury-close-llm-gateway
+          envVarKey: GATEWAY_TOKENS
 
   # The LLM gateway (gateway/app.py). The only holder of the model API key.
   # It starts switched OFF on every boot; POST /admin/enable with the admin token turns it on.

@@ -92,10 +92,17 @@ jobs:
             curl -fs http://localhost:8000/healthz && break
             sleep 1
           done
-          curl -fs http://localhost:8000/ | grep -q "Journal entries drafted by the rules"
-          curl -fs http://localhost:8000/queue | grep -q "Approval queue"
+          O="Origin: http://localhost:8000"
+          curl -fs http://localhost:8000/ | grep -q "Open my sandbox"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8000/sandbox)" = 403
+          curl -fs -c jar -H "$O" -X POST http://localhost:8000/sandbox -o /dev/null
+          grep -q HttpOnly jar
+          curl -fs -b jar http://localhost:8000/ | grep -q "Journal entries drafted by the rules"
+          curl -fs -b jar http://localhost:8000/queue | grep -q "Approval queue"
+          curl -fs -b jar http://localhost:8000/agent | grep -q "not configured"
           curl -fs http://localhost:8000/results | grep -q "Headline"
-          echo "demo serves overview, queue and results"
+          docker exec demo python -c "import agent.approach_b, openai"
+          echo "demo: landing, sandbox via same-origin POST only, overview, queue, agent page, results"
           docker logs demo
 
   gateway-image:

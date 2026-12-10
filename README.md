@@ -11,15 +11,17 @@ waits for a named human approval.** All data is synthetic.
 
 | | |
 |---|---|
-| **Live demo** (rules engine + approval queue) | https://treasury-close-demo.onrender.com |
+| **Live demo** (your own sandbox: rules, approval queue, live agent) | https://treasury-close-demo.onrender.com |
 | **CI** (tests + mock A/B/C eval on every push) | https://github.com/mannutech/treasury-close-agent-capstone/actions/workflows/ci.yml |
 | **Final results** (live runs on `gpt-6-luna`) | [`runs/final/final_report.md`](runs/final/final_report.md) |
 | **Productionisation plan** | [`production/PLAN.md`](production/PLAN.md) |
 
-The demo runs the real approach A code (`backbone/`, `tools/`) on synthetic data.
-It is a demo, not a production deployment: no sign-in, no real chain or invoice
-intake, and the store resets on restart. The free host sleeps when idle, so the
-first visit can take about 30 seconds.
+The demo gives each visitor a private sandbox of the close: the real approach A
+code (`backbone/`, `tools/`) on synthetic data, the approval queue, and approach
+B run live on the rules' abstentions through the LLM gateway, when the owner
+has switched that on. It is a demo, not a production deployment: no sign-in, no
+real chain or invoice intake, and sandboxes vanish when the server restarts. The
+free host sleeps when idle, so the first visit can take about 30 seconds.
 
 ## Results at a glance
 
@@ -123,8 +125,10 @@ API key, no live model, no cost.
 
   The eval report appears on the run's summary page and is uploaded as the
   `eval-mock` artifact.
-- **demo image:** builds the `Dockerfile` and checks that the running container
-  serves the overview, the queue and the results.
+- **demo image:** builds the `Dockerfile` and checks the running container. A
+  POST without this site's Origin is refused. A same-origin POST opens a
+  sandbox with an HttpOnly cookie, which then serves the overview, the queue
+  and the agent page. The image can import `agent/` and `openai`.
 
 The mock numbers prove the pipeline end to end, not the agent's quality. The
 live results come only from the runs made with a key, and are committed in
@@ -134,8 +138,8 @@ costs money and takes 30 to 60 minutes.
 ## LLM gateway, `gateway/app.py`
 
 Phase 1 of `production/DEMO_PLAN.md`. A separate service that is the **only
-holder of the model API key**. The demo will reach approach B through it in
-phase 2. It is an OpenAI-compatible pass-through (`POST /v1/chat/completions`)
+holder of the model API key**. The demo reaches approach B through it (phase
+2, below). It is an OpenAI-compatible pass-through (`POST /v1/chat/completions`)
 for exactly two request shapes: B's agent loop and B's two-call smoke check.
 It is stdlib only and imports nothing from the project, and its image holds
 only `gateway/`.
@@ -196,37 +200,87 @@ Render. `OPENAI_API_KEY` is entered by the owner in the Render dashboard and
 never in the repo. Until then the gateway runs, but answers 503 and cannot be
 switched on.
 
-## Hosted demo, `demo/app.py`
+## Hosted demo, `demo/`
 
-A minimal web view over approach A and the approval queue, on synthetic data.
-It sits outside the capstone's scope (PROBLEM_STATEMENT s10 says no web UI),
-was added after the results were final, and changes nothing in `backbone/`,
-`tools/` or `eval/`. It calls no model and reads no key: B and C appear only as
-the recorded `runs/final/final_report.md`.
+A web view over the close on synthetic data, with the live agent. It sits
+outside the capstone's scope (PROBLEM_STATEMENT s10 says no web UI), was added
+after the results were final, and changes nothing in `agent/`, `backbone/`,
+`tools/` or `eval/`. Plan: `production/DEMO_PLAN.md`; this is phase 2.
 
-- Overview counts. The approval queue: approve or reject under your name. Each
-  approval is bound to the draft version, and the payee is re-identified only
-  on the decision. The close report, the evaluation results, and "Reset demo",
-  which regenerates the seeded data and reruns the close in about a second.
-- Stdlib `http.server`, one lock around every request, everything
-  HTML-escaped. No route posts, pays or approves in bulk. 12 tests in
-  `tests/test_demo.py` drive a real server over HTTP; 7 of 7 deliberate
-  breakages are caught.
-- Anyone with the link can approve drafts in the demo. It is synthetic data,
-  and a reset or a restart puts it back. Do not point it at real data: it has
-  no sign-in.
+- **A private sandbox per visitor.**
+  - At boot the server generates the seeded data and runs approach A once into
+    a template database. "Open my sandbox" (a POST, never a GET) gives the
+    visitor a copy: 120 payments, 120 invoices, 57 drafts by the rules and 63
+    abstentions.
+  - The visitor holds a random id in an `HttpOnly`, `SameSite=Lax` cookie,
+    marked `Secure` on https. The directory is named by the id's hash, and
+    the id goes nowhere else.
+  - "Reset my sandbox" writes a new generation and switches a pointer to it;
+    a live database file is never replaced.
+  - Sandboxes are evicted after two hours idle, never while busy, and never
+    within ten minutes of use.
+- **The approval queue.**
+  - Approve or reject under your name. Each approval is bound to the draft
+    version, and the payee is re-identified only on the decision.
+  - Drafts proposed by the agent carry an `agent:B` badge.
+  - Under P-7 a matched agent draft of 10,000 USDC or less needs no approval.
+    The demo still lists it as awaiting a person's review, bound to the
+    draft's id, version and fingerprint (decision D4; a demo-side record, not
+    an approval in the audit trail).
+- **The live agent** (`/agent`).
+  - "Run agent" on any of the rules' abstentions runs **unchanged approach B**
+    in a separate process, `python -I demo/agent_worker.py`, through the LLM
+    gateway. It uses the settings as evaluated, spelled out: no temperature,
+    `reasoning_effort="none"`, 8 steps, 16 tool calls, and no retries.
+  - The worker is the only demo process given the gateway token, and its
+    environment holds nothing else of the server's.
+  - The visitor watches each step: the brief, the tool calls and their
+    results, any validation rejections, and the proposal and resulting draft.
+    The trace is filtered for vault values and emails (except plain words
+    such as "USDC"), and invisible and bidi characters are removed.
+  - A finished run is shown again rather than paid for twice.
+- **Spend limits.**
+  - 5 runs per sandbox, kept across resets.
+  - 30 runs an hour site-wide, because a new cookie defeats a per-sandbox cap.
+  - One run at a time on the whole server.
+  - A run that made no answered model call is not counted. That includes a
+    gateway that is switched off, which is the default.
+  - A terminal gateway refusal stops the run after one call.
+  - On top of these sit the gateway's own limits and the provider-side
+    budget.
+- Stdlib `http.server`, no JavaScript (CSP `default-src 'none'`), everything
+  HTML-escaped. The trace page refreshes itself with a meta refresh. Every
+  POST must carry this site's Origin. No route posts, pays or approves in
+  bulk.
+- **Tests:** 32 in `tests/test_demo.py`. They drive a real server and a real
+  gateway on localhost; the gateway's upstream is B's offline mock, so the
+  agent tests run the real worker process, `openai` client and gateway
+  policy. 31 of 32 deliberate breakages are caught; the one missed, dropping
+  the cookie-id format check, is equivalent (a malformed id hashes to no
+  sandbox; the hash, not the check, keeps ids out of paths).
+- Anyone with the link can use the demo, so it holds only synthetic data. Do
+  not point it at real data: it has no sign-in.
 
 ```
-.venv/bin/python -m demo.app                     # http://localhost:8000
+.venv/bin/python -m demo.app                     # http://localhost:8000; the agent is off without GATEWAY_URL/GATEWAY_TOKEN
 docker build -t treasury-close-demo . && docker run -p 8000:8000 treasury-close-demo
 ```
 
-**Hosting.** The demo is live at https://treasury-close-demo.onrender.com. It is
-a Render Blueprint (`render.yaml`) on the free plan, built from the
-`Dockerfile`, health-checked on `/healthz`, and linked to `master`. Every push
-to `master` redeploys automatically. The free tier sleeps when idle, so the
-first visit can take about 30 to 50 seconds to wake. Data resets on every
-restart and on "Reset demo".
+**Hosting.** Live at https://treasury-close-demo.onrender.com. Both services
+are in one Render Blueprint (`render.yaml`) on the free plan, linked to
+`master`, and every push redeploys them.
+- The demo reads `GATEWAY_TOKEN` from the gateway service's generated token,
+  and `GATEWAY_URL` and `PUBLIC_ORIGIN` are set in the file.
+- The free tier sleeps when idle, so the first visit can take 30 to 50
+  seconds, and the first agent run waits for the gateway to wake. Sandboxes
+  vanish on every restart.
+- **To switch the live agent on:**
+  1. Set `OPENAI_API_KEY` on the gateway service in the Render dashboard, using
+     a dedicated key with a provider-side budget.
+  2. Send `POST /admin/enable` with the gateway's admin token. It lasts until
+     the gateway restarts.
+
+  Until both are done, the agent page says so and nothing is spent.
 
 To host your own copy: sign in at render.com with GitHub, choose New >
 Blueprint, pick the repository, and deploy.
@@ -1091,3 +1145,24 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
   While writing the tests, one helper passed `tokens` twice and errored. That
   was a test bug, fixed. All 33 then passed, so 18 deliberate breakages were
   run; all were caught.
+- **2026-12-11 (demo, phase 2).** The first run of the new sandbox and agent
+  tests failed 13 of 32. Both causes were in the test setup:
+  - every test client is 127.0.0.1, so they ran into the 5-sandboxes-per-IP
+    limit (429). The limit is now lifted in the shared fixture and tested on
+    its own;
+  - macOS adds `__CF_USER_TEXT_ENCODING` to every child process, which broke
+    the exact-environment check on the worker. The check now ignores
+    variables the OS adds and still requires exactly the 7 keys the demo
+    passes.
+
+  All 32 then passed, so 32 deliberate breakages were run, and 31 were
+  caught. The miss, removing the cookie-id format check, is an equivalent
+  mutant: a malformed id hashes to no sandbox. It was left as defence in depth
+  with no test pretending to cover it.
+
+  Smaller design choices, stated rather than guessed:
+  - Phase 2 has no uploads, so a sandbox is a copy of one template database
+    built at boot rather than a rebuild. A rebuild costs about 10 s at
+    Render's 0.1 CPU.
+  - The per-IP limit keys on the left `X-Forwarded-For` entry, which can be
+    forged; the site-wide caps are the real bound.

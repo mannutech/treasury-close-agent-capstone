@@ -1,10 +1,12 @@
-# Minimal hosted demo: approach A plus the approval queue (demo/app.py).
-# No model is called and no API key is needed.
+# The hosted demo (demo/app.py): per-visitor sandboxes of the close, and approach B live
+# through the LLM gateway (a separate service, gateway/Dockerfile). This image never holds
+# a model API key; it gets only the gateway URL and token, and passes the token to the
+# agent worker process alone.
 FROM python:3.12-slim
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 DEMO_WORKDIR=/tmp/demo
-# The demo needs only the close's runtime deps; openai is for approach B and is skipped.
-RUN pip install --no-cache-dir pydantic==2.14.4 pypdf==7.2.0 reportlab==5.1.2
+RUN pip install --no-cache-dir pydantic==2.14.4 pypdf==7.2.0 reportlab==5.1.2 openai==3.65.0
+COPY agent agent
 COPY backbone backbone
 COPY data data
 COPY demo demo
