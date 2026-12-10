@@ -1,0 +1,30 @@
+demo/app.py
+  s_0c781aea3e87c2::t_f2c52eeb55e3da 1-314,316-343,346-363
+  s_0c781aea3e87c2::t_aaf51a9fe4a734 315,344-345
+tests/test_demo.py
+  s_0c781aea3e87c2::t_5a175fc0cf0710 1-134
+Dockerfile
+  s_0c781aea3e87c2::t_e83ba01de32c24 1-17
+.dockerignore
+  s_0c781aea3e87c2::t_e83ba01de32c24 1-7
+README.md
+  s_0c781aea3e87c2::t_26730fe013dc78 36-65
+render.yaml
+  s_0c781aea3e87c2::t_e83ba01de32c24 1-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5d6ecf3c3dd5a22f9672c91100973faf5f9dc04d",
+  "prompts": {},
+  "sessions": {
+    "s_0c781aea3e87c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a02534f-6e5c-49d7-9cc0-c4fa3733260c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
