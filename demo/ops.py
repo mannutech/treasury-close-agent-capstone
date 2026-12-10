@@ -72,9 +72,10 @@ def gateway_html(u: dict | None) -> str:
         return f"<p class='note bad'>The gateway did not answer ({e(u['error'])}).</p>"
     lat = u.get("latency_ms") or {}
     tel = u.get("telemetry") or {}
-    rows = [("switched on", u.get("enabled")), ("API key configured", u.get("key_configured")),
-            ("model tokens today / limit", f"{u.get('tokens_used')} / {u.get('tokens_limit')}"),
-            ("agent runs seen / sandboxes", f"{u.get('runs')} / {u.get('sandboxes')}"),
+    yes = lambda k: "-" if u.get(k) is None else ("yes" if u.get(k) else "no")
+    rows = [("switched on", yes("enabled")), ("API key configured", yes("key_configured")),
+            ("model tokens today / limit", f"{_dash(u.get('tokens_used'))} / {_dash(u.get('tokens_limit'))}"),
+            ("agent runs seen / sandboxes", f"{_dash(u.get('runs'))} / {_dash(u.get('sandboxes'))}"),
             ("smoke checks today", u.get("smoke_calls")), ("calls in flight", u.get("inflight")),
             ("latency of answered calls p50 / p95 (ms)", f"{_dash(lat.get('p50'))} / {_dash(lat.get('p95'))} (n={lat.get('n') or 0})"),
             ("Langfuse export (spans sent / failed / dropped)",
