@@ -46,6 +46,9 @@ jobs:
           diff -r data/out /tmp/gen-again
           echo "same seed, byte-identical output"
 
+      - name: Gateway pins match approach B
+        run: python -m gateway.make_pins --check
+
       - name: Unit and integration tests (agent and eval on the mock model)
         run: python -m unittest discover -s tests -v
 
@@ -94,3 +97,37 @@ jobs:
           curl -fs http://localhost:8000/results | grep -q "Headline"
           echo "demo serves overview, queue and results"
           docker logs demo
+
+  gateway-image:
+    name: gateway image builds, starts off, refuses without auth
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the gateway image
+        run: docker build -f gateway/Dockerfile -t treasury-close-llm-gateway .
+
+      - name: Image holds only the gateway
+        run: |
+          docker run --rm treasury-close-llm-gateway sh -c 'ls -R /app' | tee /tmp/ls.txt
+          ! grep -E '^/app/(agent|tools|backbone|data|eval|demo|policy)' /tmp/ls.txt
+          ! grep -qE 'make_pins|\.env' /tmp/ls.txt
+          grep -q '^pins.json$' /tmp/ls.txt
+
+      - name: Smoke-test the running gateway (no key, no network)
+        run: |
+          docker run -d --name gw -p 8080:8080 \
+            -e GATEWAY_TOKENS=ci-token -e GATEWAY_ADMIN_TOKEN=ci-admin treasury-close-llm-gateway
+          for i in $(seq 1 30); do curl -fs http://localhost:8080/healthz && break; sleep 1; done
+          curl -fs http://localhost:8080/healthz | grep -q '"enabled": false'
+          curl -fs http://localhost:8080/healthz | grep -q '"key_configured": false'
+          code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          body='{"model":"gpt-6-luna","messages":[]}'
+          test "$(code -X POST -d "$body" http://localhost:8080/v1/chat/completions)" = 401
+          test "$(code -X POST -H 'Authorization: Bearer ci-token' -d "$body" http://localhost:8080/v1/chat/completions)" = 503
+          test "$(code -X POST -H 'Authorization: Bearer ci-token' http://localhost:8080/admin/enable)" = 401
+          test "$(code -X POST -H 'Authorization: Bearer ci-admin' http://localhost:8080/admin/enable)" = 409
+          test "$(code http://localhost:8080/usage)" = 401
+          echo "gateway: off at start, auth enforced, cannot enable without a key"
+          docker logs gw

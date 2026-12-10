@@ -1,0 +1,20 @@
+{
+  "b": {
+    "response_format": "437175898c708b32bd344a8511376eb62b35353469649c78cb60404ac97c616c",
+    "system": "00d6e5a56d6e05cb52702310b098911e3a779fcceea8813ec7ea1543f230efa8",
+    "tool_names": [
+      "compare_payment_to_invoice",
+      "compute_entries",
+      "find_related_payments",
+      "get_invoice",
+      "get_payment",
+      "list_payee_invoices",
+      "search_policy"
+    ],
+    "tools": "85bc018d5b48b040f08723e839a4150996021a2af14cd9e14a8278cb4e8a24b5"
+  },
+  "smoke": [
+    "141a8e141006e605b91efcdffa4c10f65fdd3339fb75832e2137c19f89b7cb72",
+    "d424f3596299b90374b6a0d1f057ea4619ce3991a703de330619797772738602"
+  ]
+}

@@ -1,8 +1,41 @@
-# Render Blueprint: one free web service built from the Dockerfile.
+# Render Blueprint: two free web services from this repo.
 services:
+  # The public demo: approach A and the approval queue (demo/app.py).
   - type: web
     name: treasury-close-demo
     runtime: docker
     plan: free
     healthCheckPath: /healthz
     autoDeploy: true
+    buildFilter:
+      ignoredPaths:
+        - gateway/**
+
+  # The LLM gateway (gateway/app.py). The only holder of the model API key.
+  # It starts switched OFF on every boot; POST /admin/enable with the admin token turns it on.
+  - type: web
+    name: treasury-close-llm-gateway
+    runtime: docker
+    plan: free
+    dockerfilePath: ./gateway/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - gateway/**
+    envVars:
+      - key: OPENAI_API_KEY      # set by the owner in the Render dashboard; never in the repo
+        sync: false
+      - key: GATEWAY_TOKENS      # shared with the demo service in phase 2
+        generateValue: true
+      - key: GATEWAY_ADMIN_TOKEN
+        generateValue: true
+      - key: LOG_HASH_SALT
+        generateValue: true
+      - key: MODEL_ALLOWLIST
+        value: gpt-6-luna
+      - key: DAILY_TOKEN_BUDGET
+        value: "2000000"
+      - key: RUNS_PER_SANDBOX
+        value: "10"
