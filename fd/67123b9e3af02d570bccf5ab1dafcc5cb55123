@@ -1,0 +1,49 @@
+tests/test_observability.py
+  s_0c781aea3e87c2::t_7c472af6d837d6 1-331
+  s_0c781aea3e87c2::t_34d518c642c20c 332
+demo/telemetry.py
+  s_0c781aea3e87c2::t_3ad2df9f82ffc6 1-77
+observability/backfill.py
+  s_0c781aea3e87c2::t_6d2b0817f35abd 1-192
+demo/ops.py
+  s_0c781aea3e87c2::t_e42e45cf70f381 1-127
+  s_0c781aea3e87c2::t_e9d6225bf8da33 128-129
+gateway/otel.py
+  s_0c781aea3e87c2::t_7e6200176f92be 1-240
+.github/workflows/ci.yml
+  s_0c781aea3e87c2::t_49d36a269516ef 104-105,126
+Dockerfile
+  s_0c781aea3e87c2::t_04d1e4d6ba7bb4 13
+README.md
+  s_0c781aea3e87c2::t_ba7738881f8667 15,103-104,290-345,1227-1241
+demo/agent_worker.py
+  s_0c781aea3e87c2::t_7d9a5033f4ec5c 87-88
+demo/app.py
+  s_0c781aea3e87c2::t_8bfc5087556a93 33,42,45,85-86,88-89,92-93,118,401-402,448-451,509-510,512
+demo/jobs.py
+  s_0c781aea3e87c2::t_1f70180508ae0b 33,53-55,115,126,210-211,219-220
+gateway/Dockerfile
+  s_0c781aea3e87c2::t_5abb4863ed640d 6
+gateway/app.py
+  s_0c781aea3e87c2::t_1806c21a1610a4 57-58,297,299-300,343-345,354,362,379,425-433,443-484,604-609,612,617
+render.yaml
+  s_0c781aea3e87c2::t_21848c6649c373 11,23-30,60-65
+tests/test_gateway.py
+  s_0c781aea3e87c2::t_c0c165dc20e75f 100-104
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fd67123b9e3af02d570bccf5ab1dafcc5cb55123",
+  "prompts": {},
+  "sessions": {
+    "s_0c781aea3e87c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a02534f-6e5c-49d7-9cc0-c4fa3733260c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
