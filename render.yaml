@@ -57,6 +57,8 @@ services:
         value: "2000000"
       - key: RUNS_PER_SANDBOX
         value: "10"
+      - key: GATEWAY_START_ENABLED  # on at start when the key is set; the key's provider-side limit is the hard cap
+        value: "1"
       - key: LANGFUSE_HOST       # Langfuse export (README, Observability); off until all three are set
         sync: false
       - key: LANGFUSE_PROJECT_ID

@@ -105,6 +105,21 @@ class PinsAndBoundaryTests(unittest.TestCase):
 
 
 class SwitchAndAuthTests(unittest.TestCase):
+    def test_start_enabled_needs_the_flag_and_a_key(self):
+        def fresh(**cfg):
+            return Gateway(Config(**{"tokens": (TOKEN,), "admin_token": ADMIN, **cfg}),
+                           upstream=FakeUpstream() if cfg.get("api_key") else None, clock=Clock(), log=lambda _: None)
+        self.assertFalse(fresh(api_key=KEY).state.enabled, "off by default")
+        self.assertFalse(fresh(start_enabled=True).state.enabled, "never on without a key")
+        g = fresh(api_key=KEY, start_enabled=True)
+        self.assertTrue(g.state.enabled)
+        self.assertEqual(call(g, b_body())[0], 200)
+        self.assertEqual(g.set_enabled(False)[0], 200)  # the admin can still switch it off
+        self.assertEqual(call(g, b_body())[0], 503)
+        self.assertTrue(Config.from_env({"GATEWAY_START_ENABLED": "1"}).start_enabled)
+        for v in ("", "0", "true", "yes"):
+            self.assertFalse(Config.from_env({"GATEWAY_START_ENABLED": v}).start_enabled, v)
+
     def test_off_at_start_and_upstream_untouched(self):
         g, up, _ = make(enabled=False)
         self.assertEqual(call(g, b_body())[0], 503)

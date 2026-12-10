@@ -147,10 +147,17 @@ for exactly two request shapes: B's agent loop and B's two-call smoke check.
 It is stdlib only and imports nothing from the project, and its image holds
 only `gateway/`.
 
-- **Off at every start.** Only `POST /admin/enable` with the admin token
-  turns it on, and only until the process exits. A Render cold start therefore
-  cannot reset the in-memory budget and keep spending. It also refuses to
-  switch on without a key.
+- **Off at every start, by default.** Only `POST /admin/enable` with the
+  admin token turns it on, and only until the process exits. A Render cold
+  start therefore cannot reset the in-memory budget and keep spending. It
+  also refuses to switch on without a key.
+- **`GATEWAY_START_ENABLED=1`** (set for the hosted demo) trades that away
+  for availability: the gateway starts on whenever a key is set, so a
+  reviewer never meets a switched-off agent after the free host slept. The
+  cost is that the daily budget lives in memory and restarts with the
+  process. A restart needs 15 idle minutes, so the worst case is 2M tokens
+  per wake, and the provider-side limit on the key becomes the hard cap. It
+  must be set. `POST /admin/disable` still switches the gateway off.
 - **Policy, cheapest first.** A refusal never reaches the model and never
   counts towards a limit.
   1. body size;
@@ -336,10 +343,11 @@ are in one Render Blueprint (`render.yaml`) on the free plan, linked to
 - **To switch the live agent on:**
   1. Set `OPENAI_API_KEY` on the gateway service in the Render dashboard, using
      a dedicated key with a provider-side budget.
-  2. Send `POST /admin/enable` with the gateway's admin token. It lasts until
-     the gateway restarts.
+  2. Nothing else: `render.yaml` sets `GATEWAY_START_ENABLED=1`, so the
+     gateway starts on when the key is there. Without that setting, send
+     `POST /admin/enable` with the admin token after each restart.
 
-  Until both are done, the agent page says so and nothing is spent.
+  Until the key is set, the agent page says so and nothing is spent.
 
 To host your own copy: sign in at render.com with GitHub, choose New >
 Blueprint, pick the repository, and deploy.

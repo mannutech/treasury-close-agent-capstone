@@ -11,9 +11,13 @@ never counts towards a limit:
 
 1. body size (411 without a length, 413 over the cap)
 2. auth: ``Authorization: Bearer`` against ``GATEWAY_TOKENS`` (comma list)
-3. switch: OFF at every process start. Only ``POST /admin/enable`` with
-   ``GATEWAY_ADMIN_TOKEN`` turns it on, until the process exits. A cold start
-   therefore cannot be used to reset the in-memory budget and keep spending.
+3. switch: OFF at every process start by default. Only ``POST /admin/enable``
+   with ``GATEWAY_ADMIN_TOKEN`` turns it on, until the process exits, so a cold
+   start cannot be used to reset the in-memory budget and keep spending.
+   ``GATEWAY_START_ENABLED=1`` trades that away for availability: the gateway
+   starts on whenever a key is set, so a free host waking from sleep is not
+   off. The daily budget is in memory and restarts with the process, so the
+   provider-side limit on the key is then the hard cap.
 4. shape: the body must be one of the pinned sets (``pins.json``): B's tools,
    response format and system prompt, plus message-shape checks; or one of the
    two smoke requests, pinned exactly. ``temperature``, ``stream``, ``n`` and
@@ -101,6 +105,7 @@ class Config:
     upstream_timeout_s: int = 60
     max_inflight: int = 2
     log_salt: str = ""
+    start_enabled: bool = False   # GATEWAY_START_ENABLED=1: on at start when a key is set
 
     @classmethod
     def from_env(cls, env: dict | None = None) -> "Config":
@@ -123,6 +128,7 @@ class Config:
             upstream_timeout_s=num("UPSTREAM_TIMEOUT_S", 60),
             max_inflight=num("MAX_INFLIGHT", 2),
             log_salt=e.get("LOG_HASH_SALT", ""),
+            start_enabled=e.get("GATEWAY_START_ENABLED", "") == "1",
         )
 
 
@@ -304,6 +310,8 @@ class Gateway:
         self.state = State()
         self._log = log if log is not None else (lambda line: print(line, file=sys.stderr, flush=True))
         self._req = 0
+        if cfg.start_enabled and self.upstream is not None:
+            self.state.enabled = True
 
     # -- auth helpers
     def _bearer(self, headers) -> str:
@@ -612,7 +620,7 @@ def main() -> None:
     gw = Gateway(cfg, telemetry=Exporter(LangfuseConfig.from_env(), "treasury-close-llm-gateway"))
     port = int(os.environ.get("PORT", "8080"))
     server = ThreadingHTTPServer(("0.0.0.0", port), make_handler(gw))
-    print(json.dumps({"event": "start", "port": port, "enabled": False,
+    print(json.dumps({"event": "start", "port": port, "enabled": gw.state.enabled,
                       "key_configured": gw.upstream is not None, "tokens": len(cfg.tokens),
                       "admin": bool(cfg.admin_token), "langfuse": gw.telemetry.enabled}), file=sys.stderr, flush=True)
     server.serve_forever()
