@@ -1,0 +1,21 @@
+.github/workflows/ci.yml
+  s_0c781aea3e87c2::t_87d5f3b78a8ced 1-96
+README.md
+  s_0c781aea3e87c2::t_923fbb231fa68e 36-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8e73d3edcbfe311ef57d61da471c2c7fab11fdb7",
+  "prompts": {},
+  "sessions": {
+    "s_0c781aea3e87c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a02534f-6e5c-49d7-9cc0-c4fa3733260c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
