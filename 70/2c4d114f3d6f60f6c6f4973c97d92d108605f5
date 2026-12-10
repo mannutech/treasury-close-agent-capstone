@@ -1,0 +1,23 @@
+README.md
+  s_0c781aea3e87c2::t_77b275edb12b8f 1324-1333
+demo/app.py
+  s_0c781aea3e87c2::t_50e9484e640a19 453-455
+tests/test_demo.py
+  s_0c781aea3e87c2::t_2dcf66fe9fb396 233-237
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "702c4d114f3d6f60f6c6f4973c97d92d108605f5",
+  "prompts": {},
+  "sessions": {
+    "s_0c781aea3e87c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a02534f-6e5c-49d7-9cc0-c4fa3733260c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
