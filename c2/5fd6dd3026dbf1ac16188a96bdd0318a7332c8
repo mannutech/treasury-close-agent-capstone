@@ -1,0 +1,26 @@
+observability/backfill.py
+  s_0c781aea3e87c2::t_6d2b0817f35abd 35
+  s_0c781aea3e87c2::t_3e78f08030b59e 5,26-27,165-178,183-184,186-188
+.gitignore
+  s_0c781aea3e87c2::t_27277c36dd37b9 2
+README.md
+  s_0c781aea3e87c2::t_76b1639d03a890 361-362
+tests/test_observability.py
+  s_0c781aea3e87c2::t_1d54ce09c21f0f 350-360,369
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c25fd6dd3026dbf1ac16188a96bdd0318a7332c8",
+  "prompts": {},
+  "sessions": {
+    "s_0c781aea3e87c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a02534f-6e5c-49d7-9cc0-c4fa3733260c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
