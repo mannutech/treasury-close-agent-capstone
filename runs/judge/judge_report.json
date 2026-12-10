@@ -1,0 +1,69 @@
+{
+  "agreement": null,
+  "axes": {
+    "clause": {
+      "distribution": {
+        "1": 107,
+        "2": 7,
+        "3": 1,
+        "4": 1,
+        "5": 62
+      },
+      "mean_display": "2.46",
+      "n": 178
+    },
+    "evidence": {
+      "distribution": {
+        "1": 16,
+        "2": 53,
+        "3": 7,
+        "4": 44,
+        "5": 58
+      },
+      "mean_display": "3.42",
+      "n": 178
+    },
+    "faithful": {
+      "distribution": {
+        "1": 40,
+        "2": 38,
+        "3": 13,
+        "4": 11,
+        "5": 76
+      },
+      "mean_display": "3.25",
+      "n": 178
+    }
+  },
+  "by_arm": {
+    "A": {
+      "clause": "1.81",
+      "evidence": "4.20",
+      "faithful": "3.97",
+      "n": 79
+    },
+    "B": {
+      "clause": "2.62",
+      "evidence": "2.59",
+      "faithful": "2.28",
+      "n": 74
+    },
+    "C": {
+      "clause": "4.04",
+      "evidence": "3.40",
+      "faithful": "3.84",
+      "n": 25
+    }
+  },
+  "judge_model": "gpt-5.4-2026-03-05",
+  "mock": false,
+  "n_failed": 0,
+  "n_judged": 178,
+  "self_preference_caveat": "The judge (gpt-5.4-2026-03-05) and the system under test (gpt-6-luna) are different, dated ids, so this is not a model judging its own output. They come from the same provider and likely share training data and style, so some self-preference bias may remain; approach A's template explanations are judged alongside as a model-free baseline, and the hand-label agreement is the check on the judge.",
+  "sources": [
+    "runs/eval/A/run-1/predictions.jsonl",
+    "runs/eval/B/run-1/predictions.jsonl",
+    "runs/eval/C/run-1/predictions.jsonl"
+  ],
+  "system_under_test": "gpt-6-luna"
+}
