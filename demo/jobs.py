@@ -183,7 +183,7 @@ class AgentRunner:
             if not h.get("enabled"):
                 job.status = "switched_off"
                 self._note(job, "end", status="switched_off", calls=0,
-                           reason="the model gateway is switched off; this run was not counted")
+                           reason="the model gateway is switched off.")
                 return
             job.status = "running"
             env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8",
