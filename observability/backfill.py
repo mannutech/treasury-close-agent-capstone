@@ -180,11 +180,16 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--runs-dir", default="runs/eval", type=Path)
     ap.add_argument("--dry-run", metavar="OUT", type=Path, help="write the payloads to OUT and send nothing")
-    ap.add_argument("--env-file", default=".langfuse.env", type=Path,
-                    help="git-ignored file of LANGFUSE_* settings (default .langfuse.env); the environment wins")
+    ap.add_argument("--env-file", type=Path,
+                    help="git-ignored file of LANGFUSE_* settings; default: .langfuse.env here, else in the "
+                         "checkout that holds --runs-dir. The environment wins")
     args = ap.parse_args(argv)
     env = dict(os.environ)
-    load_env_file(args.env_file, env)
+    candidates = [args.env_file] if args.env_file else [Path(".langfuse.env"),
+                                                        args.runs_dir.resolve().parent.parent / ".langfuse.env"]
+    env_file = next((f for f in candidates if f.is_file()), None)
+    if env_file is not None:
+        load_env_file(env_file, env)
     cfg = LangfuseConfig.from_env(env)
     cfg.environment, cfg.daily_span_cap = "recorded-eval", 10**9
     if args.dry_run:
@@ -195,7 +200,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{len(spans)} spans, {len(scores)} scores written to {args.dry_run}")
         return 0
     if not cfg.enabled:
-        print("Langfuse settings missing from this shell's environment: " + ", ".join(cfg.missing()), file=sys.stderr)
+        where = f"the environment and {env_file}" if env_file else \
+            "the environment (no key file at " + " or ".join(str(f) for f in candidates) + ")"
+        print(f"Langfuse settings missing from {where}: " + ", ".join(cfg.missing()), file=sys.stderr)
         return 2
     exp = Exporter(cfg, "treasury-close-eval", background=False, max_queue=10**6, batch=200)
     spans, scores = build(args.runs_dir, exp)

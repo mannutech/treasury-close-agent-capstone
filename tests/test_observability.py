@@ -304,7 +304,8 @@ class BackfillTests(unittest.TestCase):
     def runs(self) -> Path:
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        root = Path(tmp.name)
+        root = Path(tmp.name) / "checkout" / "runs" / "eval"  # laid out like a checkout
+        root.mkdir(parents=True)
         (root / "report.json").write_text(json.dumps({"runs_requested": 1}))
         head = {"metrics": {"exact_link": {"accuracy": 0.5}, "coverage": {"coverage_rate": 1.0},
                             "wrong_entry": {"wrong_entry_rate": None}}, "n": 2}
@@ -357,6 +358,21 @@ class BackfillTests(unittest.TestCase):
         self.assertEqual(env, {"LANGFUSE_PUBLIC_KEY": "pk-env", "LANGFUSE_HOST": "https://lf.test",
                                "LANGFUSE_SECRET_KEY": "sk"})
         self.assertEqual(backfill.load_env_file(root / "absent", env), 0)
+
+    def test_key_file_is_found_next_to_the_runs(self):
+        root = self.runs()  # stands for <checkout>/runs/eval
+        checkout = root.parent.parent
+        sent = []
+        (checkout / ".langfuse.env").write_text("LANGFUSE_HOST=https://lf.test\nLANGFUSE_PUBLIC_KEY=pk\n"
+                                                 "LANGFUSE_SECRET_KEY=sk\n")
+        import os
+        saved = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith("LANGFUSE_")}
+        self.addCleanup(os.environ.update, saved)
+        orig = backfill.Exporter.flush
+        backfill.Exporter.flush = lambda self: sent.append((self.cfg.host, len(self.spans)))
+        self.addCleanup(setattr, backfill.Exporter, "flush", orig)
+        self.assertEqual(backfill.main(["--runs-dir", str(root)]), 0)
+        self.assertEqual(sent, [("https://lf.test", 11)])
 
     def test_dry_run_sends_nothing_and_send_needs_keys(self):
         root = self.runs()
