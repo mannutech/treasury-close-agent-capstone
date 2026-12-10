@@ -8,7 +8,7 @@ services:
     healthCheckPath: /healthz
     autoDeploy: true
     buildFilter:
-      ignoredPaths:
+      ignoredPaths:              # gateway/otel.py is also in this image: a change there alone needs a manual deploy
         - gateway/**
     envVars:
       - key: PUBLIC_ORIGIN       # every POST must carry this Origin; https also makes the cookie Secure
@@ -20,6 +20,14 @@ services:
           type: web
           name: treasury-close-llm-gateway
           envVarKey: GATEWAY_TOKENS
+      - key: LANGFUSE_HOST       # Langfuse export (README, Observability); off until all three are set
+        sync: false
+      - key: LANGFUSE_PROJECT_ID
+        sync: false
+      - key: LANGFUSE_SECRET_KEY
+        sync: false
+      - key: LANGFUSE_PROJECT_URL  # the Langfuse link /ops shows
+        sync: false
 
   # The LLM gateway (gateway/app.py). The only holder of the model API key.
   # It starts switched OFF on every boot; POST /admin/enable with the admin token turns it on.
@@ -49,3 +57,9 @@ services:
         value: "2000000"
       - key: RUNS_PER_SANDBOX
         value: "10"
+      - key: LANGFUSE_HOST       # Langfuse export (README, Observability); off until all three are set
+        sync: false
+      - key: LANGFUSE_PROJECT_ID
+        sync: false
+      - key: LANGFUSE_SECRET_KEY
+        sync: false

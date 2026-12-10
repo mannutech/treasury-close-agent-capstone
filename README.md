@@ -12,6 +12,7 @@ waits for a named human approval.** All data is synthetic.
 | | |
 |---|---|
 | **Live demo** (your own sandbox: rules, approval queue, live agent) | https://treasury-close-demo.onrender.com |
+| **Ops page** (runs, latency, gateway usage, telemetry health) | https://treasury-close-demo.onrender.com/ops |
 | **CI** (tests + mock A/B/C eval on every push) | https://github.com/mannutech/treasury-close-agent-capstone/actions/workflows/ci.yml |
 | **Final results** (live runs on `gpt-6-luna`) | [`runs/final/final_report.md`](runs/final/final_report.md) |
 | **Productionisation plan** | [`production/PLAN.md`](production/PLAN.md) |
@@ -99,7 +100,8 @@ Live runs need a model key in a git-ignored `.env`. See [The runner](#the-runner
 | `tools/` | `parse_invoice`, the six tools, SQLite storage, the CLI approval queue ([`tools/README.md`](tools/README.md)) |
 | `agent/` | approach B, the bounded agent loop (`approach_b.py`); approach C, one prompt (`approach_c.py`) |
 | `eval/` | the scorer, the runner, injection, judge, PII scan and the final report ([`eval/README.md`](eval/README.md)) |
-| `demo/` | the hosted demo (`app.py`) |
+| `demo/` | the hosted demo (`app.py`), its `/ops` page (`ops.py`) and run traces (`telemetry.py`) |
+| `observability/` | loads the recorded live evaluation into Langfuse (`backfill.py`) |
 | `production/` | the productionisation plan |
 | `runs/` | committed reports from the live runs; everything else there is git-ignored |
 | `tests/` | stdlib `unittest`, hand-built fixtures, no network |
@@ -332,6 +334,62 @@ are in one Render Blueprint (`render.yaml`) on the free plan, linked to
 
 To host your own copy: sign in at render.com with GitHub, choose New >
 Blueprint, pick the repository, and deploy.
+
+## Observability: Langfuse and `/ops`
+
+Two views, both built on stdlib code (`gateway/otel.py`) with no SDK:
+
+- **Langfuse traces.** Each live agent run is one trace. The demo sends the
+  agent span, a tool span per tool call, and an event for each rejected
+  proposal or gateway refusal. The gateway sends a generation per model call
+  with model, token usage (input, output, cached, reasoning), latency, outcome
+  and the policy that refused it, if any. They share a trace id derived from
+  the run id, so Langfuse shows one tree: agent, then model calls and tools.
+  The session is the hashed sandbox id, and the user is the salted hash of the
+  visitor IP.
+- **`/ops`** on the demo, public and read-only: runs by status, runs this
+  hour against the site cap, run time p50 and p95, escalation rate, recent
+  runs, and the exporter's own counters (sent, failed, dropped, over the
+  daily cap). A button asks the gateway for its `/usage`: switch state, key
+  configured, tokens today against the budget, latency p50 and p95, and
+  outcomes by policy. It holds no sandbox or job ids, payees or keys, and
+  tests check that.
+- **The recorded evaluation** goes into Langfuse with
+  `python -m observability.backfill`. That sends 9 traces (A, B and C, 3 scored
+  runs each), about 3,300 spans with every B model step and tool call, and the
+  scorer's headline metrics as 45 scores. `--dry-run out.json` writes the
+  payloads instead of sending. Those runs recorded counts and names, not
+  prompts, so this is metadata only, with reconstructed timestamps.
+
+How it is sent:
+
+- OTLP/HTTP JSON to `{LANGFUSE_HOST}/api/public/otel/v1/traces`. Langfuse
+  Cloud retired its batch ingestion API on 2026-11-16.
+- Scores go to `/api/public/scores`.
+- Auth is the project secret key as a Bearer token, plus the project id.
+
+Export never blocks or fails a call: a bounded queue, a background thread, a
+10 s timeout, and a daily span cap (default 5,000) to stay inside the free
+plan's 50k units a month.
+
+**Settings.** Set these in Render on both services; they are `sync: false`
+in `render.yaml`, so they never live in the repo:
+
+| variable | what |
+|---|---|
+| `LANGFUSE_HOST` | e.g. `https://cloud.langfuse.com` (EU) or `https://us.cloud.langfuse.com`; https only |
+| `LANGFUSE_PROJECT_ID`, `LANGFUSE_SECRET_KEY` | from the Langfuse project settings |
+| `LANGFUSE_CONTENT` | `full` (default) or `metadata` |
+| `LANGFUSE_PUBLIC_TRACES` | `1` marks traces shareable by link (off by default) |
+| `LANGFUSE_PROJECT_URL` | demo only: the link `/ops` shows |
+
+Without the first three, export is off and `/ops` says so.
+
+**Assumption, stated rather than guessed:** content is on by default. With
+`full`, Langfuse receives the prompts and tool results the model saw. Those
+are synthetic data with payees and emails already replaced by vault tokens,
+and the gateway refuses any request or reply holding an email address.
+`LANGFUSE_CONTENT=metadata` sends counts, names and timings only.
 
 ## Final results, 2026-12-10
 
@@ -1214,6 +1272,28 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
     Render's 0.1 CPU.
   - The per-IP limit keys on the left `X-Forwarded-For` entry, which can be
     forged; the site-wide caps are the real bound.
+- **2026-12-11 (observability).** The plan was Langfuse's batch ingestion
+  API. Its docs say Langfuse Cloud retired that API on 2026-11-16, so traces
+  now go out as OTLP/HTTP JSON, built with the stdlib, and scores use the
+  scores API. The field mapping is from Langfuse's OpenTelemetry docs, and
+  the tests check it only against a recording stand-in. The first real
+  export is the check that it works.
+
+  The first test run failed 2 of 16, both test bugs:
+  - one test expected the request's `max_completion_tokens` to be absent, but
+    the gateway clamps it and exports what it sent;
+  - one test put an email in the user message, which the message-shape check
+    refuses (400) before the PII scan runs.
+
+  Both tests were fixed and all 16 passed, so 26 deliberate breakages were
+  run; all were caught.
+
+  After the first deploy, the live `/ops` showed "None / None" for latency
+  before any call had been answered. The fix added a test that went red in
+  CI: its stand-in usage left out fields the real gateway always sends, and
+  the local run hid the failure behind `tail -1`, which showed the backfill's
+  print line instead of the test result. Missing fields now render as
+  dashes, and test results are now read from the `OK`/`FAILED` line.
 - **2026-12-11 (demo, phase 3, uploads).**
   - **First test run: 2 of 22 new upload tests failed**, both in the tests.
     "USDC" as a vendor name is refused as shorter than 6 characters before
