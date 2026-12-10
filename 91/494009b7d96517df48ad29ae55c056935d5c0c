@@ -1,0 +1,27 @@
+docs/SYSTEM_DESIGN.md
+  s_0c781aea3e87c2::t_bbc2139c34901d 85-86,99-107,220
+  s_0c781aea3e87c2::t_f167b90549c442 1-84,87-98,108-219,221-234
+docs/demo-video-script.md
+  s_0c781aea3e87c2::t_534be4112ea52b 1-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "91494009b7d96517df48ad29ae55c056935d5c0c",
+  "prompts": {},
+  "humans": {
+    "h_08a74d6d4f075a": {
+      "author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_0c781aea3e87c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a02534f-6e5c-49d7-9cc0-c4fa3733260c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
