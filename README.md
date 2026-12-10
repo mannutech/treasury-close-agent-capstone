@@ -33,6 +33,30 @@ for i in 1 2 3 4 5; do .venv/bin/python -m backbone.run_a --out runs/a/$i.jsonl;
     --predictions runs/a/{1,2,3,4,5}.jsonl --approach A --out runs/a/result.json
 ```
 
+## CI, `.github/workflows/ci.yml`
+
+GitHub Actions runs on every push and pull request. Everything is offline: no
+API key, no live model, no cost.
+
+- **tests + mock eval:**
+  - installs the main and PII-scan dependencies;
+  - generates the dataset, then generates it again and checks the two are
+    byte-identical (AGENTS rule 8);
+  - runs every test, including approach B's agent loop and approach C
+    against the mock model;
+  - runs the full A/B/C pipeline through the scorer with
+    `eval.runner --mock`.
+
+  The eval report appears on the run's summary page and is uploaded as the
+  `eval-mock` artifact.
+- **demo image:** builds the `Dockerfile` and checks that the running container
+  serves the overview, the queue and the results.
+
+The mock numbers prove the pipeline end to end, not the agent's quality. The
+live results come only from the runs made with a key, and are committed in
+`runs/final/final_report.md`. Live runs are deliberately not in CI: each
+costs money and takes 30 to 60 minutes.
+
 ## Hosted demo, `demo/app.py`
 
 A minimal web view over approach A and the approval queue, on synthetic data.

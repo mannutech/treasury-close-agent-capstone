@@ -1,0 +1,96 @@
+# CI: every push and pull request. Offline only: no API key, no network model,
+# no cost. The agent (B) and the single prompt (C) run against the mock model,
+# so the eval numbers here prove the pipeline works, not how good the agent is.
+# The live results are the committed runs/final/final_report.md.
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-eval:
+    name: tests + mock eval
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-pii.txt
+
+      - name: Install dependencies (main + the PII-scan extra)
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip install -r requirements-pii.txt
+
+      - name: Generate the synthetic dataset
+        run: python -m data.generate
+
+      - name: Check the generator is byte-deterministic (AGENTS.md rule 8)
+        run: |
+          python -m data.generate --out /tmp/gen-again
+          diff -r data/out /tmp/gen-again
+          echo "same seed, byte-identical output"
+
+      - name: Unit and integration tests (agent and eval on the mock model)
+        run: python -m unittest discover -s tests -v
+
+      - name: End-to-end eval, A, B and C, mock model
+        run: python -m eval.runner --mock
+
+      - name: Publish the eval report to the run summary
+        if: always()
+        run: |
+          if [ -f runs/eval-mock/report.md ]; then
+            {
+              echo "> Mock model: these numbers prove the pipeline, not the agent's quality."
+              echo "> Live results: runs/final/final_report.md in the repo."
+              echo
+              cat runs/eval-mock/report.md
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload the eval outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-mock
+          path: runs/eval-mock/
+          if-no-files-found: warn
+
+  demo-image:
+    name: demo image builds and serves
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build the demo image
+        run: docker build -t treasury-close-demo .
+
+      - name: Smoke-test the running container
+        run: |
+          docker run -d --name demo -p 8000:8000 treasury-close-demo
+          for i in $(seq 1 30); do
+            curl -fs http://localhost:8000/healthz && break
+            sleep 1
+          done
+          curl -fs http://localhost:8000/ | grep -q "Journal entries drafted by the rules"
+          curl -fs http://localhost:8000/queue | grep -q "Approval queue"
+          curl -fs http://localhost:8000/results | grep -q "Headline"
+          echo "demo serves overview, queue and results"
+          docker logs demo
