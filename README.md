@@ -358,7 +358,8 @@ Two views, both built on stdlib code (`gateway/otel.py`) with no SDK:
   `python -m observability.backfill`. That sends 9 traces (A, B and C, 3 scored
   runs each), about 3,300 spans with every B model step and tool call, and the
   scorer's headline metrics as 45 scores. `--dry-run out.json` writes the
-  payloads instead of sending. Those runs recorded counts and names, not
+  payloads instead of sending. The keys come from the environment or from a
+  git-ignored `.langfuse.env` file of `LANGFUSE_*=...` lines. Those runs recorded counts and names, not
   prompts, so this is metadata only, with reconstructed timestamps.
 
 How it is sent:

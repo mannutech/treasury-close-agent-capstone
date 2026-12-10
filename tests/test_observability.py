@@ -347,6 +347,17 @@ class BackfillTests(unittest.TestCase):
         for s in body:
             self.assertLessEqual(int(s["startTimeUnixNano"]), int(s["endTimeUnixNano"]))
 
+    def test_env_file_adds_only_langfuse_settings_and_env_wins(self):
+        root = self.runs()
+        f = root / "lf.env"
+        f.write_text("# keys\nexport LANGFUSE_HOST='https://lf.test'\nLANGFUSE_SECRET_KEY = \"sk\"\n"
+                     "OPENAI_API_KEY=nope\nLANGFUSE_PUBLIC_KEY=pk-file\nbroken line\n")
+        env = {"LANGFUSE_PUBLIC_KEY": "pk-env"}
+        self.assertEqual(backfill.load_env_file(f, env), 2)
+        self.assertEqual(env, {"LANGFUSE_PUBLIC_KEY": "pk-env", "LANGFUSE_HOST": "https://lf.test",
+                               "LANGFUSE_SECRET_KEY": "sk"})
+        self.assertEqual(backfill.load_env_file(root / "absent", env), 0)
+
     def test_dry_run_sends_nothing_and_send_needs_keys(self):
         root = self.runs()
         out = root / "out.json"
@@ -355,7 +366,7 @@ class BackfillTests(unittest.TestCase):
         import os
         saved = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith("LANGFUSE_")}
         self.addCleanup(os.environ.update, saved)
-        self.assertEqual(backfill.main(["--runs-dir", str(root)]), 2)
+        self.assertEqual(backfill.main(["--runs-dir", str(root), "--env-file", str(root / "absent")]), 2)
 
 
 if __name__ == "__main__":

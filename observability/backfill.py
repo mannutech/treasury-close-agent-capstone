@@ -2,6 +2,7 @@
 
     python -m observability.backfill --dry-run out.json   # write the OTLP + scores payloads, send nothing
     python -m observability.backfill                      # send, with LANGFUSE_* from the environment
+                                                          # or from the git-ignored .langfuse.env
 
 For each approach (A rules, B bounded agent, C single prompt) and each scored
 run (1 to ``runs_requested`` in ``runs/eval/report.json``; later run
@@ -22,7 +23,8 @@ is no content to send. Timestamps are reconstructed: each run ends when its
 latencies. Ids are derived from stable keys, so sending twice updates the same
 traces rather than adding new ones.
 
-Reads ``runs/`` only. Never reads ``.env``; the keys come from the environment.
+Reads ``runs/`` and, for the keys, the environment or ``.langfuse.env`` (LANGFUSE_* lines
+only). Never reads ``.env``, which holds the model key.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -159,12 +162,30 @@ def build(runs_dir: Path, exp: Exporter) -> tuple[list[Span], list[dict]]:
     return spans, scores
 
 
+def load_env_file(path: Path, env: dict) -> int:
+    """Add LANGFUSE_* settings from a git-ignored KEY=VALUE file; the environment wins. Returns how many."""
+    if not path.is_file():
+        return 0
+    n = 0
+    for line in path.read_text(encoding="utf-8").splitlines():
+        key, sep, value = line.strip().removeprefix("export ").partition("=")
+        key, value = key.strip(), value.strip().strip("'\"")
+        if sep and key.startswith("LANGFUSE_") and value and not env.get(key):
+            env[key] = value
+            n += 1
+    return n
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--runs-dir", default="runs/eval", type=Path)
     ap.add_argument("--dry-run", metavar="OUT", type=Path, help="write the payloads to OUT and send nothing")
+    ap.add_argument("--env-file", default=".langfuse.env", type=Path,
+                    help="git-ignored file of LANGFUSE_* settings (default .langfuse.env); the environment wins")
     args = ap.parse_args(argv)
-    cfg = LangfuseConfig.from_env()
+    env = dict(os.environ)
+    load_env_file(args.env_file, env)
+    cfg = LangfuseConfig.from_env(env)
     cfg.environment, cfg.daily_span_cap = "recorded-eval", 10**9
     if args.dry_run:
         exp = Exporter(cfg, "treasury-close-eval", background=False)
