@@ -1,0 +1,29 @@
+docs/OPERATIONS.md
+  s_0c781aea3e87c2::t_6f84ac6949153c 1-310
+docs/APPROACHES.md
+  s_0c781aea3e87c2::t_6f84ac6949153c 1-278
+docs/RESULTS.md
+  s_0c781aea3e87c2::t_47408b29352ef4 223
+  s_0c781aea3e87c2::t_6f84ac6949153c 1-222,224-238
+README.md
+  s_0c781aea3e87c2::t_b1de39d9062f25 54-57,155-156
+  s_0c781aea3e87c2::t_e6c684c8b2e385 10-14,19-30,34-38,40,42,44-46,48-53,58,60-61,86-88,100-102,114,117,120-121,125,127,129-154,157-158,162-163,165
+docs/FAILURE_LOG.md
+  s_0c781aea3e87c2::t_6f84ac6949153c 1-473
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d418bafa7d2f9e01a0bf5533aee9ec65e707eb77",
+  "prompts": {},
+  "sessions": {
+    "s_0c781aea3e87c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a02534f-6e5c-49d7-9cc0-c4fa3733260c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
