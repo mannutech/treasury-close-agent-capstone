@@ -1313,6 +1313,14 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
   all 45 scores are there by id with the scorer's values. The old read
   endpoints (`/traces`, `/scores`) return 410 since 2026-11-16, so the check
   used `v2/observations` and `v3/scores`.
+
+  A second run of the backfill, minutes later, stored every span of the 9
+  traces twice: B run 1 shows 2,214 rows for 1,107 span ids. The ids were
+  stable on purpose, but Langfuse's OpenTelemetry ingestion does not
+  deduplicate on them. Scores were unaffected; they are overwritten by id.
+  The backfill now asks Langfuse first and sends nothing if the traces are
+  already there, unless `--resend` is passed. The duplicates remain until
+  the 9 traces are deleted in Langfuse.
 - **2026-12-11 (demo, phase 3, uploads).**
   - **First test run: 2 of 22 new upload tests failed**, both in the tests.
     "USDC" as a vendor name is refused as shorter than 6 characters before

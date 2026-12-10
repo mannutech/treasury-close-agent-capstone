@@ -371,8 +371,48 @@ class BackfillTests(unittest.TestCase):
         orig = backfill.Exporter.flush
         backfill.Exporter.flush = lambda self: sent.append((self.cfg.host, len(self.spans)))
         self.addCleanup(setattr, backfill.Exporter, "flush", orig)
+        orig_check = backfill.already_sent
+        backfill.already_sent = lambda exp, keys: []
+        self.addCleanup(setattr, backfill, "already_sent", orig_check)
         self.assertEqual(backfill.main(["--runs-dir", str(root)]), 0)
         self.assertEqual(sent, [("https://lf.test", 11)])
+
+    def test_already_sent_checks_each_trace(self):
+        exp, _ = exporter(project_id="", public_key="pk")
+        seen = []
+
+        def get(url, headers):
+            seen.append((url, headers))
+            return {"data": [{"id": "x"}]} if trace_id("eval:B:run-1") in url else {"data": []}
+
+        self.assertEqual(backfill.already_sent(exp, ["eval:A:run-1", "eval:B:run-1"], get), ["eval:B:run-1"])
+        self.assertTrue(all("/api/public/v2/observations?traceId=" in u for u, _ in seen))
+        self.assertTrue(seen[0][1]["Authorization"].startswith("Basic "))
+
+    def test_send_stops_when_langfuse_already_has_the_traces(self):
+        root = self.runs()
+        (root.parent.parent / ".langfuse.env").write_text(
+            "LANGFUSE_HOST=https://lf.test\nLANGFUSE_PUBLIC_KEY=pk\nLANGFUSE_SECRET_KEY=sk\n")
+        import os
+        saved = {k: os.environ.pop(k) for k in list(os.environ) if k.startswith("LANGFUSE_")}
+        self.addCleanup(os.environ.update, saved)
+        sent = []
+        orig_flush, orig_check = backfill.Exporter.flush, backfill.already_sent
+        backfill.Exporter.flush = lambda self: sent.append(len(self.spans))
+        self.addCleanup(setattr, backfill.Exporter, "flush", orig_flush)
+        self.addCleanup(setattr, backfill, "already_sent", orig_check)
+        backfill.already_sent = lambda exp, keys: keys[:1]
+        self.assertEqual(backfill.main(["--runs-dir", str(root)]), 3)
+        self.assertEqual(sent, [])
+        self.assertEqual(backfill.main(["--runs-dir", str(root), "--resend"]), 0)
+        self.assertEqual(sent, [11])
+
+        def boom(exp, keys):
+            raise OSError("offline")
+
+        backfill.already_sent = boom
+        self.assertEqual(backfill.main(["--runs-dir", str(root)]), 3)
+        self.assertEqual(sent, [11])
 
     def test_dry_run_sends_nothing_and_send_needs_keys(self):
         root = self.runs()

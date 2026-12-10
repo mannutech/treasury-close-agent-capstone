@@ -162,6 +162,26 @@ def build(runs_dir: Path, exp: Exporter) -> tuple[list[Span], list[dict]]:
     return spans, scores
 
 
+def already_sent(exp: Exporter, trace_keys: list[str], get=None) -> list[str]:
+    """Trace keys that Langfuse already holds. Re-sending the same span ids duplicates observations."""
+    import urllib.error
+    import urllib.parse
+    import urllib.request
+
+    def default_get(url: str, headers: dict) -> dict:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as r:
+            return json.loads(r.read())
+
+    get = get or default_get
+    headers = {k: v for k, v in exp._headers().items() if k != "Content-Type"}
+    found = []
+    for key in trace_keys:
+        url = exp.cfg.host + "/api/public/v2/observations?" + urllib.parse.urlencode({"traceId": trace_id(key), "limit": 1})
+        if get(url, headers).get("data"):
+            found.append(key)
+    return found
+
+
 def load_env_file(path: Path, env: dict) -> int:
     """Add LANGFUSE_* settings from a git-ignored KEY=VALUE file; the environment wins. Returns how many."""
     if not path.is_file():
@@ -180,6 +200,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--runs-dir", default="runs/eval", type=Path)
     ap.add_argument("--dry-run", metavar="OUT", type=Path, help="write the payloads to OUT and send nothing")
+    ap.add_argument("--resend", action="store_true",
+                    help="send even if Langfuse already holds these traces (Langfuse then stores the spans twice)")
     ap.add_argument("--env-file", type=Path,
                     help="git-ignored file of LANGFUSE_* settings; default: .langfuse.env here, else in the "
                          "checkout that holds --runs-dir. The environment wins")
@@ -206,6 +228,18 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     exp = Exporter(cfg, "treasury-close-eval", background=False, max_queue=10**6, batch=200)
     spans, scores = build(args.runs_dir, exp)
+    if not args.resend:
+        keys = sorted({s.trace_key for s in spans})
+        try:
+            done = already_sent(exp, keys)
+        except Exception as exc:  # cannot tell: do not risk duplicating
+            print(f"could not check Langfuse for earlier sends ({type(exc).__name__}); nothing sent. "
+                  "Use --resend to send anyway.", file=sys.stderr)
+            return 3
+        if done:
+            print(f"Langfuse already holds {len(done)} of these {len(keys)} traces; nothing sent. Sending again "
+                  "would store every span twice. Use --resend only after deleting them in Langfuse.", file=sys.stderr)
+            return 3
     exp.add(*spans)
     for s in scores:
         exp.score(**s)
