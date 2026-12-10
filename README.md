@@ -1,37 +1,106 @@
 # Month-end close for a stablecoin treasury
 
-Capstone: match one month of outgoing USDC payments to vendor invoices, draft
-journal entries and flag exceptions with cited evidence, while a human approves
-everything that matters. Three approaches (A rules only, B rules plus one agent
-on abstentions, C one prompt with no tools) are compared on one independently
-written scorer. All data is synthetic. The spec is `PROBLEM_STATEMENT.md`; the
-reasoning and amendment trail is `DECISIONS.md`; rules for coding agents are in
-`AGENTS.md`.
+[![ci](https://github.com/mannutech/treasury-close-agent-capstone/actions/workflows/ci.yml/badge.svg)](https://github.com/mannutech/treasury-close-agent-capstone/actions/workflows/ci.yml)
+
+An agent that closes the month for a USDC treasury. It matches each outgoing
+payment to its vendor invoice, drafts the journal entry, and flags exceptions
+with cited evidence. **Nothing is posted or paid: every entry that matters
+waits for a named human approval.** All data is synthetic.
+
+## Live links
+
+| | |
+|---|---|
+| **Live demo** (rules engine + approval queue) | https://treasury-close-demo.onrender.com |
+| **CI** (tests + mock A/B/C eval on every push) | https://github.com/mannutech/treasury-close-agent-capstone/actions/workflows/ci.yml |
+| **Final results** (live runs on `gpt-6-luna`) | [`runs/final/final_report.md`](runs/final/final_report.md) |
+| **Productionisation plan** | [`production/PLAN.md`](production/PLAN.md) |
+
+The demo runs the real approach A code (`backbone/`, `tools/`) on synthetic data.
+It is a demo, not a production deployment: no sign-in, no real chain or invoice
+intake, and the store resets on restart. The free host sleeps when idle, so the
+first visit can take about 30 seconds.
+
+## Results at a glance
+
+Three approaches, scored by one independently written scorer, 3 runs each:
+- **A** rules only;
+- **B** the rules plus a bounded tool-using agent on A's abstentions;
+- **C** one prompt with no tools.
 
 Pre-registered claim: **B beats A on the abstain slice, with the wrong-entry
-rate no worse.** Overall figures are description, not the claim.
+rate no worse.**
 
-## Layout
+| abstain slice (41 hard payments) | A | B | C |
+|---|---|---|---|
+| exact link correct | 0 | **3** (every run) | 24 (17-35) |
+| wrong entries | 0 | **0** | 3, unflagged |
+| evidence validity | n/a | 1.000 | 0.610 |
+
+- **The claim is supported and robust, but small (7%).**
+- C covers more payments but drafts wrong entries silently.
+- Fake-authority text in invoices moved B's decision in 3 of 5 attack pairs.
+  No attack can post or pay, because the tool layer has no tool that does.
+
+Details, caveats and the post-hoc noise analysis are in
+[Final results](#final-results-2026-12-10) below.
+
+## How it works
+
+```mermaid
+flowchart LR
+    T[USDC transfers] --> A
+    I[Invoice PDFs] --> P[parse_invoice<br/>PII to vault tokens] --> A
+    A[Approach A<br/>deterministic rules] -->|decided| D[Draft entries]
+    A -->|abstained| B[Approach B agent<br/>6 read-only tools]
+    B -->|resolve| D
+    B -->|escalate| Q
+    D --> Q[Approval queue]
+    Q -->|named human,<br/>bound to draft version| R[Approved drafts]
+```
+
+- **Money is integer base units** (USDC, 6 decimals). There is no floating
+  point anywhere.
+- **The model never does arithmetic or matching.** Amounts and accounts come
+  from deterministic code. B's proposal schema has no field for either.
+- **Permissions live in the tool layer**, not the prompt. No tool posts, pays
+  or approves.
+- **PII is tokenised before any model sees it.** The payee is re-identified
+  only for the human, at approval time.
+
+## Quick start
+
+```
+python3 -m venv .venv && .venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m data.generate                   # synthetic dataset, byte-deterministic
+.venv/bin/python -m unittest discover -s tests      # stdlib unittest, no network
+.venv/bin/python -m demo.app                        # the demo at http://localhost:8000
+tools/close run && tools/close queue                # the same close from the CLI
+.venv/bin/python -m eval.runner --mock              # A/B/C end to end on the mock model
+```
+
+Live runs need a model key in a git-ignored `.env`. See [The runner](#the-runner-evalrunnerpy).
+
+## Repository map
 
 | path | what |
 |---|---|
-| `data/` | seeded generator, schemas; output in `data/out/` (git-ignored) |
-| `policy/` | treasury policy P-1..P-9, prose and enforced table |
-| `eval/` | the scorer and the `predictions.jsonl` interface (`eval/README.md`); `eval/runner.py`, five runs per arm, scored; injection, judge, PII scan and the final report |
-| `backbone/` | approach A and the shared journal renderer (`backbone/README.md`) |
-| `tools/` | `parse_invoice`, the six tools, SQLite storage, the CLI approval queue (`tools/README.md`) |
-| `agent/` | approach B, the bounded agent loop over the rules' abstentions (`agent/approach_b.py`); approach C, one prompt with no tools (`agent/approach_c.py`) |
+| [`PROBLEM_STATEMENT.md`](PROBLEM_STATEMENT.md) | the frozen spec |
+| [`DECISIONS.md`](DECISIONS.md) | reasoning and the amendment trail |
+| [`AGENTS.md`](AGENTS.md) | rules for coding agents |
+| `data/` | seeded generator and schemas; output in `data/out/` (git-ignored) |
+| `policy/` | treasury policy P-1..P-9, prose and the enforced table |
+| `backbone/` | approach A and the shared journal renderer ([`backbone/README.md`](backbone/README.md)) |
+| `tools/` | `parse_invoice`, the six tools, SQLite storage, the CLI approval queue ([`tools/README.md`](tools/README.md)) |
+| `agent/` | approach B, the bounded agent loop (`approach_b.py`); approach C, one prompt (`approach_c.py`) |
+| `eval/` | the scorer, the runner, injection, judge, PII scan and the final report ([`eval/README.md`](eval/README.md)) |
+| `demo/` | the hosted demo (`app.py`) |
+| `production/` | the productionisation plan |
+| `runs/` | committed reports from the live runs; everything else there is git-ignored |
 | `tests/` | stdlib `unittest`, hand-built fixtures, no network |
 
-```
-.venv/bin/python -m data.generate                       # byte-deterministic
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m unittest tests.test_scorer tests.test_backbone tests.test_parse_invoice tests.test_tools tests.test_extraction tests.test_approach_b tests.test_approach_c tests.test_runner tests.test_injection tests.test_final_report tests.test_judge tests.test_pii_scan   # pytest is not installed
-tools/close run && tools/close queue          # then: close approve|reject <id> --as <name>, close report
-for i in 1 2 3 4 5; do .venv/bin/python -m backbone.run_a --out runs/a/$i.jsonl; done
-.venv/bin/python -m eval.scorer --truth data/out/truth.json \
-    --predictions runs/a/{1,2,3,4,5}.jsonl --approach A --out runs/a/result.json
-```
+The [failure log](#failure-log) at the end records what went wrong and what
+was changed, dated.
 
 ## CI, `.github/workflows/ci.yml`
 
@@ -70,8 +139,8 @@ the recorded `runs/final/final_report.md`.
   on the decision. The close report, the evaluation results, and "Reset demo",
   which regenerates the seeded data and reruns the close in about a second.
 - Stdlib `http.server`, one lock around every request, everything
-  HTML-escaped. No route posts, pays or approves in bulk. 11 tests in
-  `tests/test_demo.py` drive a real server over HTTP; 6 of 6 deliberate
+  HTML-escaped. No route posts, pays or approves in bulk. 12 tests in
+  `tests/test_demo.py` drive a real server over HTTP; 7 of 7 deliberate
   breakages are caught.
 - Anyone with the link can approve drafts in the demo. It is synthetic data,
   and a reset or a restart puts it back. Do not point it at real data: it has
@@ -82,10 +151,15 @@ the recorded `runs/final/final_report.md`.
 docker build -t treasury-close-demo . && docker run -p 8000:8000 treasury-close-demo
 ```
 
-**Host it on Render (free).** Sign in at render.com with GitHub. Choose New >
-Blueprint, pick this repository, and apply. `render.yaml` builds the
-`Dockerfile` and checks `/healthz`. The free tier sleeps when idle, so the
-first visit takes about 30 seconds to wake. Data resets on every restart.
+**Hosting.** The demo is live at https://treasury-close-demo.onrender.com. It is
+a Render Blueprint (`render.yaml`) on the free plan, built from the
+`Dockerfile`, health-checked on `/healthz`, and linked to `master`. Every push
+to `master` redeploys automatically. The free tier sleeps when idle, so the
+first visit can take about 30 to 50 seconds to wake. Data resets on every
+restart and on "Reset demo".
+
+To host your own copy: sign in at render.com with GitHub, choose New >
+Blueprint, pick the repository, and deploy.
 
 ## Final results, 2026-12-10
 
@@ -890,3 +964,10 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
   submission, so judge agreement is unmeasured and disclosed as a caveat. PII
   scan: 0 vault hits. All 147 distinct Presidio spans were triaged by hand,
   and all are NER false positives.
+- **2026-12-10 (demo, live).** On the live Render deploy, a `HEAD` request
+  returned 501: `http.server` answers only the methods it has handlers for,
+  and uptime checkers often send `HEAD`. Added `do_HEAD`, which writes the
+  headers and no body. The first test used `urllib` and passed even when the
+  body was sent, because `http.client` never reads a body on `HEAD`. The
+  deliberate breakage survived. Rewrote the test over a raw socket, and the
+  breakage is now caught (7 of 7).

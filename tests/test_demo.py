@@ -59,6 +59,20 @@ class DemoServerTests(unittest.TestCase):
         self.assertIn("120", body)  # transfers
         self.assertIn("57", body)   # drafted by the rules
 
+    def test_head_answers_without_a_body(self):
+        # A raw socket: http.client never reads a body on HEAD, so it can't see one sent by mistake.
+        import socket
+        host, port = self.server.server_address[:2]
+        with socket.create_connection((host, port), timeout=5) as sock:
+            sock.sendall(b"HEAD / HTTP/1.0\r\nHost: x\r\n\r\n")
+            raw = b""
+            while chunk := sock.recv(65536):
+                raw += chunk
+        head, _, body = raw.partition(b"\r\n\r\n")
+        self.assertTrue(head.startswith(b"HTTP/1.0 200"), head[:40])
+        self.assertIn(b"Content-Length:", head)
+        self.assertEqual(body, b"")
+
     def test_unknown_path_is_404(self):
         with self.assertRaises(urllib.error.HTTPError) as cm:
             self.get("/nope")

@@ -285,6 +285,8 @@ def flash_html(res: dict) -> str:
 
 def make_handler(demo: Demo):
     class Handler(BaseHTTPRequestHandler):
+        _head_only = False
+
         def log_message(self, fmt, *args):  # keep request lines out of stderr noise
             pass
 
@@ -295,7 +297,8 @@ def make_handler(demo: Demo):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'")
             self.end_headers()
-            self.wfile.write(body)
+            if not self._head_only:
+                self.wfile.write(body)
 
         def _redirect(self, to: str) -> None:
             self.send_response(303)
@@ -322,6 +325,11 @@ def make_handler(demo: Demo):
                 if url.path == "/healthz":
                     return self._send(b"ok", ctype="text/plain")
             self._send(page("Not found", "<p>No such page.</p>"), 404)
+
+        def do_HEAD(self):
+            # Uptime checkers often send HEAD; answer it like GET, headers only.
+            self._head_only = True
+            self.do_GET()
 
         def do_POST(self):
             length = min(int(self.headers.get("Content-Length") or 0), 4096)
