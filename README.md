@@ -1239,3 +1239,10 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
 
   Both tests were fixed and all 16 passed, so 26 deliberate breakages were
   run; all were caught.
+
+  After the first deploy, the live `/ops` showed "None / None" for latency
+  before any call had been answered. The fix added a test that went red in
+  CI: its stand-in usage left out fields the real gateway always sends, and
+  the local run hid the failure behind `tail -1`, which showed the backfill's
+  print line instead of the test result. Missing fields now render as
+  dashes, and test results are now read from the `OK`/`FAILED` line.
