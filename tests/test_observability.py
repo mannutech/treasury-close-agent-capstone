@@ -64,6 +64,24 @@ class ExporterTests(unittest.TestCase):
         exp.flush()
         self.assertEqual((rec.calls, exp.status()["queued"]), ([], 0))
 
+    def test_standard_langfuse_names_and_basic_auth(self):
+        c = LangfuseConfig.from_env({"LANGFUSE_BASE_URL": "cloud.langfuse.com/ ", "LANGFUSE_PUBLIC_KEY": "pk-lf-1",
+                                     "LANGFUSE_SECRET_KEY": "sk-lf-2"})
+        self.assertEqual((c.enabled, c.host), (True, "https://cloud.langfuse.com"))
+        exp, rec = exporter(post=None, project_id="", public_key="pk-lf-1", secret_key="sk-lf-2")
+        exp.add(Span("t", "s", "n", 1, 2))
+        exp.flush()
+        h = rec.calls[0][2]
+        self.assertEqual(h["Authorization"], "Basic " + __import__("base64").b64encode(b"pk-lf-1:sk-lf-2").decode())
+        self.assertNotIn("langfuse-project-id", h)
+
+    def test_missing_names_settings_never_values(self):
+        c = LangfuseConfig.from_env({"LANGFUSE_HOST": "http://x", "LANGFUSE_SECRET_KEY": "sk-lf-SECRET"})
+        self.assertEqual(c.missing(), ["LANGFUSE_HOST (an https URL)", "LANGFUSE_PUBLIC_KEY or LANGFUSE_PROJECT_ID"])
+        st = Exporter(c, "t", background=False).status()
+        self.assertFalse(st["enabled"])
+        self.assertNotIn("sk-lf-SECRET", json.dumps(st))
+
     def test_env_flags(self):
         c = LangfuseConfig.from_env({"LANGFUSE_HOST": "https://h/", "LANGFUSE_PROJECT_ID": "p",
                                      "LANGFUSE_SECRET_KEY": "s", "LANGFUSE_CONTENT": "metadata"})
@@ -265,7 +283,7 @@ class OpsPageTests(unittest.TestCase):
         status, page, _ = c.get("/ops")
         self.assertEqual(status, 200)
         self.assertIn("not configured", page)
-        self.assertIn("off (no LANGFUSE_* settings)", page)
+        self.assertIn("off: needs LANGFUSE_HOST (an https URL), LANGFUSE_SECRET_KEY", page)
         self.assertIn('href="/ops"', page)
         status, page, _ = c.post("/ops/gateway")
         self.assertIn("not configured", page)

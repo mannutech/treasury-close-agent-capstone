@@ -20,7 +20,9 @@ A daily span cap protects the free plan's monthly allowance. Nothing here
 reads or logs the secret beyond putting it in the Authorization header.
 
 Configuration (environment): ``LANGFUSE_HOST`` (e.g. https://cloud.langfuse.com),
-``LANGFUSE_PROJECT_ID``, ``LANGFUSE_SECRET_KEY``; optional ``LANGFUSE_CONTENT``
+``LANGFUSE_SECRET_KEY``, and ``LANGFUSE_PROJECT_ID`` (Bearer auth) or
+``LANGFUSE_PUBLIC_KEY`` (Basic auth with public:secret; ``LANGFUSE_BASE_URL`` is
+accepted for the host, and a host without a scheme gets https://); optional ``LANGFUSE_CONTENT``
 (``full``, the default, or ``metadata``), ``LANGFUSE_ENVIRONMENT`` (default
 ``demo``), ``LANGFUSE_DAILY_SPAN_CAP`` (default 5000), and
 ``LANGFUSE_PUBLIC_TRACES`` (``1`` marks traces shareable by URL; off by default).
@@ -28,6 +30,7 @@ Configuration (environment): ``LANGFUSE_HOST`` (e.g. https://cloud.langfuse.com)
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -115,6 +118,7 @@ class LangfuseConfig:
     host: str = ""
     project_id: str = ""
     secret_key: str = ""
+    public_key: str = ""           # Langfuse's usual pair: Basic auth public:secret when no project id is set
     content: str = "full"          # full | metadata
     environment: str = "demo"
     daily_span_cap: int = 5000
@@ -123,16 +127,31 @@ class LangfuseConfig:
     @classmethod
     def from_env(cls, env: dict | None = None) -> "LangfuseConfig":
         e = os.environ if env is None else env
-        return cls(host=e.get("LANGFUSE_HOST", "").rstrip("/"), project_id=e.get("LANGFUSE_PROJECT_ID", ""),
-                   secret_key=e.get("LANGFUSE_SECRET_KEY", ""),
+        host = (e.get("LANGFUSE_HOST") or e.get("LANGFUSE_BASE_URL") or "").strip().rstrip("/")
+        if host and "://" not in host:
+            host = "https://" + host
+        return cls(host=host, project_id=e.get("LANGFUSE_PROJECT_ID", "").strip(),
+                   secret_key=e.get("LANGFUSE_SECRET_KEY", "").strip(),
+                   public_key=e.get("LANGFUSE_PUBLIC_KEY", "").strip(),
                    content="metadata" if e.get("LANGFUSE_CONTENT", "full") == "metadata" else "full",
                    environment=e.get("LANGFUSE_ENVIRONMENT", "demo") or "demo",
                    daily_span_cap=int(e.get("LANGFUSE_DAILY_SPAN_CAP", "5000")),
                    public_traces=e.get("LANGFUSE_PUBLIC_TRACES", "") == "1")
 
+    def missing(self) -> list[str]:
+        """Names of the settings still needed (never their values)."""
+        out = []
+        if not self.host.startswith("https://"):
+            out.append("LANGFUSE_HOST (an https URL)")
+        if not self.secret_key:
+            out.append("LANGFUSE_SECRET_KEY")
+        if not (self.project_id or self.public_key):
+            out.append("LANGFUSE_PUBLIC_KEY or LANGFUSE_PROJECT_ID")
+        return out
+
     @property
     def enabled(self) -> bool:
-        return bool(self.host.startswith("https://") and self.project_id and self.secret_key)
+        return not self.missing()
 
 
 def http_post(url: str, body: bytes, headers: dict, timeout: float) -> int:
@@ -200,8 +219,13 @@ class Exporter:
             self._wake.set()
 
     def _headers(self) -> dict:
-        return {"Authorization": f"Bearer {self.cfg.secret_key}", "langfuse-project-id": self.cfg.project_id,
-                "x-langfuse-ingestion-version": "4", "Content-Type": "application/json"}
+        h = {"x-langfuse-ingestion-version": "4", "Content-Type": "application/json"}
+        if self.cfg.project_id:
+            h.update({"Authorization": f"Bearer {self.cfg.secret_key}", "langfuse-project-id": self.cfg.project_id})
+        else:
+            pair = base64.b64encode(f"{self.cfg.public_key}:{self.cfg.secret_key}".encode()).decode()
+            h["Authorization"] = f"Basic {pair}"
+        return h
 
     def flush(self) -> None:
         """Send everything queued now. Errors are counted, never raised."""
@@ -237,4 +261,5 @@ class Exporter:
 
     def status(self) -> dict:
         return {"enabled": self.enabled, "content": self.cfg.content if self.enabled else None,
+                "missing": self.cfg.missing(),
                 "queued": len(self.spans) + len(self.scores), **self.counts}

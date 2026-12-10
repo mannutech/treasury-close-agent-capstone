@@ -79,7 +79,7 @@ def gateway_html(u: dict | None) -> str:
             ("smoke checks today", u.get("smoke_calls")), ("calls in flight", u.get("inflight")),
             ("latency of answered calls p50 / p95 (ms)", f"{_dash(lat.get('p50'))} / {_dash(lat.get('p95'))} (n={lat.get('n') or 0})"),
             ("Langfuse export (spans sent / failed / dropped)",
-             f"{tel.get('spans_sent')} / {tel.get('spans_failed')} / {tel.get('spans_dropped')}" if tel.get("enabled") else "off")]
+             f"{tel.get('spans_sent')} / {tel.get('spans_failed')} / {tel.get('spans_dropped')}" if tel.get("enabled") else "off: needs " + ", ".join(tel.get("missing") or ["LANGFUSE_* settings"]))]
     outcomes = "".join(f"<tr><td>{e(k)}</td><td class=num>{v}</td></tr>" for k, v in (u.get("outcomes") or {}).items())
     return (_kv(rows) + "<h3>Gateway outcomes since it started</h3><p class=mono>ok, or the policy that refused "
             "the call (auth, switch, shape, limits, budget, PII)</p><table class=stats>"
@@ -117,7 +117,8 @@ def ops_html(site, gateway_usage: dict | None = None) -> str:
         ("run time p50 / p95 (s, finished runs)", f"{_secs(st['p50_s'])} / {_secs(st['p95_s'])}"),
         ("escalated to a person / finished", st["escalation_rate"]),
     ]
-    tel_rows = [("Langfuse export", "on" if tel.get("enabled") else "off (no LANGFUSE_* settings)")]
+    off = "off: needs " + ", ".join(tel["missing"]) if tel.get("missing") else "off (no LANGFUSE_* settings)"
+    tel_rows = [("Langfuse export", "on" if tel.get("enabled") else off)]
     if tel.get("enabled"):
         tel_rows += [("content sent", tel.get("content")),
                      ("spans sent / failed / dropped / over the daily cap",

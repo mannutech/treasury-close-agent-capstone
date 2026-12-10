@@ -102,7 +102,7 @@ jobs:
           curl -fs -b jar http://localhost:8000/agent | grep -q "not configured"
           curl -fs http://localhost:8000/results | grep -q "Headline"
           curl -fs http://localhost:8000/ops | grep -q "Live agent on this server"
-          curl -fs http://localhost:8000/ops | grep -q "off (no LANGFUSE_"
+          curl -fs http://localhost:8000/ops | grep -q "off: needs LANGFUSE_HOST"
           docker exec demo python -c "import agent.approach_b, openai"
           # Uploads: an empty sandbox, a sample from the pack, then a real multipart upload of an injected invoice.
           curl -fs -c jar2 -H "$O" -X POST -d mode=empty http://localhost:8000/sandbox -o /dev/null

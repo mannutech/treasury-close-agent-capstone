@@ -366,7 +366,7 @@ How it is sent:
 - OTLP/HTTP JSON to `{LANGFUSE_HOST}/api/public/otel/v1/traces`. Langfuse
   Cloud retired its batch ingestion API on 2026-11-16.
 - Scores go to `/api/public/scores`.
-- Auth is the project secret key as a Bearer token, plus the project id.
+- Auth: Basic with the public and secret key pair, or the secret key as a Bearer token plus the project id.
 
 Export never blocks or fails a call: a bounded queue, a background thread, a
 10 s timeout, and a daily span cap (default 5,000) to stay inside the free
@@ -378,12 +378,12 @@ in `render.yaml`, so they never live in the repo:
 | variable | what |
 |---|---|
 | `LANGFUSE_HOST` | e.g. `https://cloud.langfuse.com` (EU) or `https://us.cloud.langfuse.com`; https only |
-| `LANGFUSE_PROJECT_ID`, `LANGFUSE_SECRET_KEY` | from the Langfuse project settings |
+| `LANGFUSE_SECRET_KEY`, and `LANGFUSE_PUBLIC_KEY` or `LANGFUSE_PROJECT_ID` | from the Langfuse project's API keys; the key pair uses Basic auth, the project id uses Bearer |
 | `LANGFUSE_CONTENT` | `full` (default) or `metadata` |
 | `LANGFUSE_PUBLIC_TRACES` | `1` marks traces shareable by link (off by default) |
 | `LANGFUSE_PROJECT_URL` | demo only: the link `/ops` shows |
 
-Without the first three, export is off and `/ops` says so.
+Without them, export is off and `/ops` names the missing settings (never their values). `LANGFUSE_BASE_URL` also works for the host.
 
 **Assumption, stated rather than guessed:** content is on by default. With
 `full`, Langfuse receives the prompts and tool results the model saw. Those
@@ -1294,6 +1294,11 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
   the local run hid the failure behind `tail -1`, which showed the backfill's
   print line instead of the test result. Missing fields now render as
   dashes, and test results are now read from the `OK`/`FAILED` line.
+
+  Once the keys were set in Render, both services still showed export off.
+  The code required `LANGFUSE_PROJECT_ID`, while Langfuse's own setup uses a
+  public and secret key pair. It now accepts either, adds `https://` to a host
+  given without a scheme, and `/ops` names any setting still missing.
 - **2026-12-11 (demo, phase 3, uploads).**
   - **First test run: 2 of 22 new upload tests failed**, both in the tests.
     "USDC" as a vendor name is refused as shorter than 6 characters before
