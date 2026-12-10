@@ -1,0 +1,28 @@
+README.md
+  s_0c781aea3e87c2::t_b06819bf8a5402 3-13,15-29,32-60,62-84,88-99,102-103
+  s_0c781aea3e87c2::t_df2ea5ee818d79 14
+  s_0c781aea3e87c2::t_4499b18468ea5d 142-143,154-162,967-973
+demo/app.py
+  s_0c781aea3e87c2::t_fed2d5c28737f6 288-289,300-301,331
+  s_0c781aea3e87c2::t_b2f125aaf4dfb2 329-330,332
+  s_0c781aea3e87c2::t_8775a390f923bd 333
+tests/test_demo.py
+  s_0c781aea3e87c2::t_b2f125aaf4dfb2 62,75
+  s_0c781aea3e87c2::t_d373123d812511 63-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a68f8173795cf0e8770f3c0122c805fb9ad948c4",
+  "prompts": {},
+  "sessions": {
+    "s_0c781aea3e87c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a02534f-6e5c-49d7-9cc0-c4fa3733260c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
