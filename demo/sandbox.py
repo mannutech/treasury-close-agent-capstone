@@ -49,6 +49,7 @@ class Limits:
     creates_per_ip_per_hour: int = 5
     runs_per_sandbox: int = 5
     site_runs_per_hour: int = 30
+    uploads_per_sandbox: int = 30       # attempts, accepted or not: each costs a gate (and maybe a rebuild)
 
 
 @dataclass
@@ -68,9 +69,11 @@ class Sandbox:
     last_used: float
     generation: int = 0
     runs_used: int = 0
-    state: str = "idle"                 # idle | agent | resetting
+    state: str = "idle"                 # idle | agent | uploading | resetting
+    mode: str = "full"                  # full: all 120 seeded invoices | empty: payments only, upload invoices
     jobs: dict[str, str] = field(default_factory=dict)       # payment_id -> job_id, current generation
     reviews: dict[int, Review] = field(default_factory=dict)  # queue_id -> review
+    uploads: list[dict] = field(default_factory=list)         # every upload attempt since the last reset
 
     @property
     def db(self) -> Path:
@@ -80,16 +83,24 @@ class Sandbox:
     def jobs_dir(self) -> Path:
         return self.root / "jobs"
 
+    @property
+    def uploads_dir(self) -> Path:
+        return self.root / "uploads"
+
+    def accepted_uploads(self) -> list[dict]:
+        return [u for u in self.uploads if u["status"] == "accepted"]
+
 
 def sandbox_key(sid: str) -> str:
     return hashlib.sha256(sid.encode()).hexdigest()[:32]
 
 
 class Sandboxes:
-    def __init__(self, root: Path, template_db: Path, limits: Limits | None = None,
+    def __init__(self, root: Path, template_db: Path | dict[str, Path], limits: Limits | None = None,
                  clock: Callable[[], float] = time.time):
         self.root = Path(root)
-        self.template_db = Path(template_db)
+        self.templates = ({k: Path(v) for k, v in template_db.items()} if isinstance(template_db, dict)
+                          else {"full": Path(template_db)})
         self.limits = limits or Limits()
         self.clock = clock
         self._boxes: dict[str, Sandbox] = {}
@@ -112,7 +123,9 @@ class Sandboxes:
                 sb.last_used = self.clock()
             return sb
 
-    def create(self, ip: str) -> tuple[str, Sandbox]:
+    def create(self, ip: str, mode: str = "full") -> tuple[str, Sandbox]:
+        if mode not in self.templates:
+            raise SandboxRefused("unknown sandbox kind")
         now = self.clock()
         with self._lock:
             hits = self._creates.setdefault(ip, deque())
@@ -125,7 +138,7 @@ class Sandboxes:
                 raise SandboxRefused("the demo is full right now; try again in a few minutes")
             sid = secrets.token_urlsafe(32)
             key = sandbox_key(sid)
-            sb = Sandbox(key=key, root=self.root / key, created=now, last_used=now)
+            sb = Sandbox(key=key, root=self.root / key, created=now, last_used=now, mode=mode)
             hits.append(now)
             self._boxes[key] = sb
         try:
@@ -137,13 +150,18 @@ class Sandboxes:
             raise
         return sid, sb
 
-    def reset(self, sb: Sandbox) -> None:
-        """A fresh copy of the seeded close. Runs used are kept: a reset does not re-arm them."""
+    def reset(self, sb: Sandbox, mode: str | None = None) -> None:
+        """A fresh copy of the seeded close, uploads gone. Runs used are kept: a reset does not re-arm them."""
+        if mode is not None and mode not in self.templates:
+            raise SandboxRefused("unknown sandbox kind")
         with self._lock:
             if sb.state != "idle":
-                raise SandboxRefused("the agent is running in your sandbox; wait for it to finish")
+                raise SandboxRefused("your sandbox is busy (an agent run or an upload); wait for it to finish")
             sb.state = "resetting"
         try:
+            sb.mode = mode or sb.mode
+            sb.uploads = []
+            shutil.rmtree(sb.uploads_dir, ignore_errors=True)
             self._new_generation(sb)
         finally:
             with self._lock:
@@ -154,14 +172,20 @@ class Sandboxes:
         gen = old + 1
         target = sb.root / f"gen-{gen}"
         target.mkdir(parents=True)
-        shutil.copyfile(self.template_db, target / "close.db")
+        shutil.copyfile(self.templates[sb.mode], target / "close.db")
         sb.jobs_dir.mkdir(exist_ok=True)
+        sb.uploads_dir.mkdir(exist_ok=True)
+        self.adopt_generation(sb, gen)
+
+    def adopt_generation(self, sb: Sandbox, gen: int) -> None:
+        """Make ``gen-<gen>`` live by switching the pointer, then drop the old one. Never replaces a live file."""
+        old = sb.generation
         (sb.root / "current.tmp").write_text(str(gen))
         (sb.root / "current.tmp").replace(sb.root / "current")  # the pointer switch
         sb.generation = gen
         sb.jobs, sb.reviews = {}, {}
-        if old:
-            shutil.rmtree(sb.root / f"gen-{old}", ignore_errors=True)  # only reached while idle
+        if old and old != gen:
+            shutil.rmtree(sb.root / f"gen-{old}", ignore_errors=True)  # only reached by the sandbox's one worker
 
     def evict(self) -> int:
         with self._lock:
@@ -180,6 +204,26 @@ class Sandboxes:
             sb = self._boxes.pop(k)
             shutil.rmtree(sb.root, ignore_errors=True)
         return len(gone)
+
+    # ------------------------------------------------------------ uploads
+
+    def begin_upload(self, sb: Sandbox) -> None:
+        """Take the global work slot for one upload (gate, then rebuild)."""
+        with self._lock:
+            if len(sb.uploads) >= self.limits.uploads_per_sandbox:
+                raise SandboxRefused(f"this sandbox has used its {self.limits.uploads_per_sandbox} uploads; "
+                                     "reset it to start again")
+            if sb.state != "idle":
+                raise SandboxRefused("your sandbox is busy (an agent run or an upload); wait for it to finish")
+            if not self.work_slot.acquire(blocking=False):
+                raise SandboxRefused("the server is busy with another visitor; try again in a minute")
+            sb.state = "uploading"
+
+    def end_upload(self, sb: Sandbox) -> None:
+        with self._lock:
+            sb.state = "idle"
+            sb.last_used = self.clock()
+        self.work_slot.release()
 
     def runs_left(self, sb: Sandbox) -> int:
         return max(0, self.limits.runs_per_sandbox - sb.runs_used)

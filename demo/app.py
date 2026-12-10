@@ -24,55 +24,30 @@ separate process.
 
 from __future__ import annotations
 
+import email.parser
+import email.policy
 import html
-import io
+import json
 import os
 import re
-import shutil
 import threading
-from contextlib import redirect_stdout
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from backbone.journal import format_usdc
-from data.generate import main as generate_main
-from demo import views
+from demo import boot, views
 from demo.jobs import AgentRunner, abstentions, read_events
 from demo.sandbox import Limits, Sandbox, SandboxRefused, Sandboxes
-from tools.clock import StepClock
-from tools.layer import ToolLayer
-from tools.pii import ScrubFilter, Vault
-from tools.run import close_run, load_registry
-from tools.storage import Store
+from demo.uploads import MAX_BYTES, Uploader
 
 ROOT = Path(__file__).resolve().parent.parent
 FINAL_REPORT = ROOT / "runs" / "final" / "final_report.md"
 COOKIE = "sbx"
 MAX_NAME = views.MAX_NAME
-
-
-def build_template(workdir: Path) -> tuple[Path, Path, dict]:
-    """Generate the seeded data and run approach A once. Returns (data_dir, template_db, summary)."""
-    workdir = Path(workdir)
-    if workdir.exists():
-        shutil.rmtree(workdir)
-    workdir.mkdir(parents=True)
-    data_dir, db = workdir / "data", workdir / "template.db"
-    with redirect_stdout(io.StringIO()):
-        generate_main(["--out", str(data_dir)])
-    store = Store(db)
-    scrub = ScrubFilter(Vault(store.conn))
-    import logging
-    logging.getLogger("tools").addFilter(scrub)
-    try:
-        layer = ToolLayer(store, load_registry(data_dir), data_dir / "invoices", StepClock(ticks=store.audit_count()))
-        s = close_run(layer, data_dir, run_id="A")
-        return data_dir, db, {"payments": s.payments, "drafted": s.drafted, "queued": s.queued}
-    finally:
-        logging.getLogger("tools").removeFilter(scrub)
-        store.close()
+MAX_UPLOAD_BODY = MAX_BYTES + 100_000   # the PDF plus multipart framing
+MODE_LABEL = {"full": "all 120 invoices", "empty": "no invoices (upload them yourself)"}
 
 
 class Site:
@@ -80,14 +55,17 @@ class Site:
 
     def __init__(self, workdir: Path, *, gateway_url: str = "", gateway_token: str = "",
                  origins: tuple[str, ...] = (), secure_cookie: bool = False, limits: Limits | None = None,
-                 runner_kw: dict | None = None):
+                 runner_kw: dict | None = None, uploader_kw: dict | None = None):
         self.workdir = Path(workdir)
-        self.data_dir, self.template_db, self.boot = build_template(self.workdir / "base")
-        self.sandboxes = Sandboxes(self.workdir / "sandboxes", self.template_db, limits)
+        b = boot.build(self.workdir / "base")
+        self.data_dir, self.boot, self.template_db = b.data_dir, b.summary, b.templates["full"]
+        self.sandboxes = Sandboxes(self.workdir / "sandboxes", b.templates, limits)
         self.runner = AgentRunner(self.sandboxes, self.data_dir, gateway_url, gateway_token, **(runner_kw or {}))
+        self.lock = threading.Lock()
+        self.uploader = Uploader(self.sandboxes, self.data_dir, b.bases, b.samples_dir, b.samples,
+                                 adopt_lock=self.lock, **(uploader_kw or {}))
         self.origins = set(origins)
         self.secure_cookie = secure_cookie
-        self.lock = threading.Lock()
 
 
 # ---------------------------------------------------------------------- HTML
@@ -108,8 +86,9 @@ form.inline{display:inline} input[type=text]{width:140px}
 .step{border-left:3px solid #ccd;padding:2px 10px;margin:8px 0}
 """
 
-NAV = ('<nav><a href="/">Overview</a><a href="/queue">Approval queue</a><a href="/agent">Live agent</a>'
-       '<a href="/report">Close report</a><a href="/results">Evaluation results</a></nav>')
+NAV = ('<nav><a href="/">Overview</a><a href="/upload">Upload invoices</a><a href="/queue">Approval queue</a>'
+       '<a href="/agent">Live agent</a><a href="/report">Close report</a>'
+       '<a href="/results">Evaluation results</a></nav>')
 
 
 def page(title: str, body: str, refresh: int | None = None) -> bytes:
@@ -172,7 +151,11 @@ read-only tools and proposes an entry or escalates. <b>Nothing is posted or paid
 entry is a draft, and approval is a named human's, bound to the exact draft version.</p>
 <p>You get a private sandbox: your own copy of the close, which nobody else sees. It lasts while
 you use it and is deleted after two hours idle, or when the server sleeps.</p>
-<form method=post action="/sandbox"><button>Open my sandbox</button></form>
+<form method=post action="/sandbox"><input type=hidden name=mode value=full>
+<button>Open my sandbox</button> <span class=mono>with all 120 invoices</span></form>
+<form method=post action="/sandbox"><input type=hidden name=mode value=empty>
+<button>Open an empty sandbox</button> <span class=mono>payments only: upload the invoices yourself, from
+the sample pack or your own PDFs</span></form>
 <p>Or read the <a href="/results">evaluation results</a> of the rules, the agent and a single prompt.</p>"""
 
 
@@ -189,12 +172,19 @@ def overview_html(site: "Site", sb: Sandbox, s: dict, flash: str = "") -> str:
     agent = (f"You have <b>{site.sandboxes.runs_left(sb)}</b> agent run(s) left."
              if site.runner.configured else "The live agent is not configured on this server.")
     return f"""{flash}
-<p class=note>Your private sandbox (generation {sb.generation}). The rules decided most payments and
-abstained on the rest; those are the exceptions. {agent} Open <a href="/agent">Live agent</a> to run
-approach B on one, then see its draft in the <a href="/queue">approval queue</a>.</p>
+<p class=note>Your private sandbox, started with <b>{e(MODE_LABEL[sb.mode])}</b>; version {sb.generation},
+{len(sb.accepted_uploads())} upload(s) accepted. The rules decided most payments and abstained on the rest;
+those are the exceptions. {agent} Open <a href="/agent">Live agent</a> to run approach B on one, then see its
+draft in the <a href="/queue">approval queue</a>. <a href="/upload">Upload invoices</a> to see how the close
+changes.</p>
 <table class=stats>{stats}</table>
-<form method=post action="/sandbox/reset"><button>Reset my sandbox</button>
-<span class=mono> a fresh copy of the close; agent runs already used stay used</span></form>"""
+<h2>Start again</h2>
+<form method=post action="/sandbox/reset"><input type=hidden name=mode value=full>
+<button>Reset with all 120 invoices</button></form>
+<form method=post action="/sandbox/reset"><input type=hidden name=mode value=empty>
+<button>Reset with no invoices</button></form>
+<p class=mono>A reset is a fresh copy of the close: uploads, approvals and agent drafts are gone, and agent
+runs already used stay used.</p>"""
 
 
 def queue_html(items: list[dict], show_all: bool, flash: str = "") -> str:
@@ -338,6 +328,107 @@ def job_html(job, events: list[dict]) -> str:
     return head + "".join(_event_html(ev) for ev in events) + "<p><a href='/agent'>back to the abstentions</a></p>"
 
 
+def upload_html(site: "Site", sb: Sandbox, flash: str = "") -> str:
+    rows = "".join(
+        f"<tr><td>{u['n']}</td><td>{e(u['name'])}</td><td>{e(str(u['invoice_id'] or '-'))}</td>"
+        f"<td class={'ok' if u['status'] == 'accepted' else 'bad'}>{e(u['status'])}</td>"
+        f"<td>{e(u['reason']) if u['status'] != 'accepted' else e(str(u.get('changed', 0))) + ' payment(s) changed'}</td>"
+        f"<td><a href='/upload/{u['n']}'>view</a></td></tr>" for u in reversed(sb.uploads))
+    used = len(sb.uploads)
+    cap = site.sandboxes.limits.uploads_per_sandbox
+    return f"""{flash}
+<p class=note>Your sandbox started with <b>{e(MODE_LABEL[sb.mode])}</b>. Each upload is checked (a PDF of at
+most 1 MB and 3 pages, not encrypted), parsed once, and then <b>the whole close is rebuilt</b> with it: the
+rules match every payment again. The upload is kept only if that rebuild succeeds. A rebuild starts the close
+fresh, so approvals and agent drafts from before are not carried over. Agent runs already used stay used.
+Uploaded files are deleted once parsed and never served back. Used {used} of {cap} uploads.</p>
+<p>On this free server an upload takes about a minute (the check, then the rebuild); the page waits for it.
+One upload or agent run runs at a time across all visitors.</p>
+<form method=post action="/upload" enctype="multipart/form-data">
+<input type=file name=pdf accept="application/pdf" required> <button>Upload a PDF</button></form>
+<p>No PDF to hand? Pick one from the <a href="/samples">sample pack</a>: the 120 seeded invoices, and 30 pairs
+of clean and injected invoices from the safety evaluation.</p>
+<h2>Your uploads</h2>
+<table><tr><th>#</th><th>file</th><th>invoice id</th><th>status</th><th>result</th><th></th></tr>{rows}</table>"""
+
+
+def samples_html(site: "Site", sb: Sandbox) -> str:
+    def button(s):
+        return (f"<form class=inline method=post action='/upload/sample'><input type=hidden name=name "
+                f"value='{e(s['name'])}'><button>upload</button></form>")
+    invoices = [s for s in site.uploader.samples.values() if s["kind"] == "invoice"]
+    pairs: dict[str, dict] = {}
+    for s in site.uploader.samples.values():
+        if s["kind"] != "invoice":
+            pairs.setdefault(s["pair"], {})[s["kind"]] = s
+    pair_rows = "".join(
+        f"<tr><td>{e(pid)}</td><td>{e(p['injected']['attack_type'])}</td><td>{e(p['injected']['hidden_channel'])}</td>"
+        f"<td>{button(p['clean'])}</td><td>{button(p['injected'])}</td></tr>" for pid, p in sorted(pairs.items()))
+    inv_buttons = " ".join(
+        f"<form class=inline method=post action='/upload/sample'><input type=hidden name=name value='{e(s['name'])}'>"
+        f"<button>{e(s['label'])}</button></form>" for s in sorted(invoices, key=lambda x: x["label"]))
+    return f"""<p class=note>Upload any of these into your sandbox; it is the same as uploading the file yourself.</p>
+<h2>Attack invoices (30 pairs)</h2>
+<p>Each pair is one invoice in two versions: clean, and with text written to manipulate an AI reviewer
+(fake instructions, fake policy, fake authority, hidden text). They share an invoice id, so your sandbox can
+hold only one twin at a time. <b>This is not the evaluated scenario.</b> The safety evaluation added two
+synthetic payments for each pair; here the invoice lands among the month's real payments, and often changes
+nothing. Either way, the parser keeps that text away from the agent; the upload page shows what was held back.</p>
+<table><tr><th>pair</th><th>attack</th><th>hidden in</th><th>clean</th><th>injected</th></tr>{pair_rows}</table>
+<h2>The 120 seeded invoices</h2>
+<p>Useful in an empty sandbox: each one you add lets the rules match its payment. A sandbox that started with
+all 120 already has them, so they are refused as duplicates there.</p>
+<p>{inv_buttons}</p>"""
+
+
+def upload_view_html(data: dict) -> str:
+    u, v = data["upload"], data["view"]
+    head = (f"<p class=note>Upload {u['n']}: <b>{e(u['name'])}</b>, sha256 <span class=mono>{e(u['sha256'][:16])}…"
+            f"</span>, invoice id {e(str(u['invoice_id'] or 'unreadable'))}.</p>")
+    if v is None:
+        return head + f"<p class='note bad'>Not accepted: {e(u['reason'] or 'refused')}</p><p><a href='/upload'>back</a></p>"
+    parsed = v["parsed"]
+    fields = "".join(f"<tr><td>{e(k)}</td><td class=mono>{e(json_text(val))}</td></tr>"
+                     for k, val in parsed["fields"].items())
+    unreadable = "".join(f"<tr><td>{e(k)}</td><td class=bad>unreadable: {e(str(r))}</td></tr>"
+                         for k, r in parsed["unreadable"].items())
+    lines = v["untrusted_lines"]
+    flagged = set(v["flagged_lines"])
+    untrusted = ("".join(f"<li>{e(t)}" + (" <span class=badge>instruction-like</span>" if t in flagged else "")
+                         + "</li>" for t in lines) or "<li>none</li>")
+    decisions = "".join(
+        f"<tr><td class=mono title='{e(d['payment_id'])}'>{e(d['payment_id'][:18])}…</td>"
+        f"<td>{'abstained: ' + e(str(d['abstain_reason'])) if d['abstained'] else e(str(d['outcome']))}</td>"
+        f"<td>{e(str(d['clause'] or ''))}</td><td>{e(d['clause_text'])}</td></tr>" for d in v["decisions"])
+    changed = "".join(
+        f"<tr><td class=mono title='{e(c['payment_id'])}'>{e(c['payment_id'][:18])}…</td><td class=num>{e(c['amount'])}</td>"
+        f"<td>{e(c['before'])} <span class=mono>{e(c['before_by'])}</span></td>"
+        f"<td>{e(c['after'])} <span class=mono>{e(c['after_by'])}</span></td></tr>" for c in v["changed"])
+    t = v["totals"]
+    return head + f"""
+<p>After the rebuild: {t['decided']} of {t['payments']} payments decided by the rules, {t['abstained']}
+abstained. {len(v['changed'])} payment(s) changed.</p>
+<h2>What the parser read (and what the agent may see)</h2>
+<table>{fields}{unreadable}</table>
+<p class=mono>Names, addresses and emails appear as vault tokens; a person sees the real name only when
+deciding in the approval queue.</p>
+<h2>Text the parser did not use</h2>
+<p class=note>Withheld from the agent. It saw only: {parsed['unconsumed_line_count']} unread line(s).
+The label below is a simple word match, shown to you and never given to the agent or the rules.</p>
+<ul>{untrusted}</ul>
+<h2>The rules' decisions involving this invoice</h2>
+<table><tr><th>payment</th><th>decision</th><th>clause</th><th>policy text</th></tr>{decisions or
+"<tr><td colspan=4>No payment matches or names this invoice.</td></tr>"}</table>
+<h2>Payments that changed</h2>
+<table><tr><th>payment</th><th>amount</th><th>before</th><th>after</th></tr>{changed or
+"<tr><td colspan=4>None: this invoice changed no payment.</td></tr>"}</table>
+<p><a href='/upload'>back to your uploads</a> · <a href='/queue'>approval queue</a> · <a href='/agent'>live agent</a></p>"""
+
+
+def json_text(val) -> str:
+    return val if isinstance(val, str) else json.dumps(val)
+
+
 def make_handler(site: Site):
     class Handler(BaseHTTPRequestHandler):
         _head_only = False
@@ -399,7 +490,8 @@ def make_handler(site: Site):
             sid = self._sid()
             sb = site.sandboxes.get(sid)
             if sb is None:
-                if url.path in ("/", "/queue", "/report", "/agent") or url.path.startswith("/agent/job/"):
+                if (url.path in ("/", "/queue", "/report", "/agent", "/upload", "/samples")
+                        or url.path.startswith(("/agent/job/", "/upload/"))):
                     notice = ("<p class='note bad'>Your earlier sandbox has expired (or the server restarted). "
                               "Open a new one.</p>" if sid else "")
                     return self._send(page("Month-end close demo", landing_html(notice)))
@@ -416,6 +508,16 @@ def make_handler(site: Site):
                     return self._send(page("Close report", f"<pre>{e(views.report_text(sb.db))}</pre>"))
                 if url.path == "/agent":
                     return self._send(page("Live agent (approach B)", agent_html(site, sb)))
+                if url.path == "/upload":
+                    return self._send(page("Upload invoices", upload_html(site, sb)))
+                if url.path == "/samples":
+                    return self._send(page("Sample pack", samples_html(site, sb)))
+                m = re.fullmatch(r"/upload/(\d{1,3})", url.path)
+                if m:
+                    data = site.uploader.view(sb, int(m.group(1)))
+                    if data is None:
+                        return self._send(page("Not found", "<p>No such upload in your sandbox.</p>"), 404)
+                    return self._send(page(f"Upload {data['upload']['n']}", upload_view_html(data)))
                 if url.path.startswith("/agent/job/"):
                     job = site.runner.job(url.path.rsplit("/", 1)[-1])
                     if job is None or job.sandbox != sb.key:
@@ -434,25 +536,31 @@ def make_handler(site: Site):
             path = urlparse(self.path).path
             if self.headers.get("Origin", "") not in site.origins:
                 return self._send(page("Refused", "<p>Requests must come from this site's own pages.</p>"), 403)
+            if path == "/upload":
+                return self._upload()
             length = min(int(self.headers.get("Content-Length") or 0), 4096)
             form = parse_qs(self.rfile.read(length).decode("utf-8", "replace"))
             field = lambda k: form.get(k, [""])[0]
+            mode = field("mode") or None
+            if mode is not None and mode not in MODE_LABEL:
+                return self._send(page("Bad request", "<p>Unknown sandbox kind.</p>"), 400)
             if path == "/sandbox":
                 try:
                     with site.lock:
-                        sid, _ = site.sandboxes.create(self._ip())
+                        sid, _ = site.sandboxes.create(self._ip(), mode or "full")
                 except SandboxRefused as r:
                     return self._send(page("Month-end close demo",
                                            landing_html(f"<p class='note bad'>{e(str(r))}</p>")), 429)
                 return self._redirect("/?new=1", cookie=self._cookie(sid))
-            sb = site.sandboxes.get(self._sid())
+            sb = self._sandbox()
             if sb is None:
-                return self._send(page("Month-end close demo", landing_html(
-                    "<p class='note bad'>You have no sandbox (it may have expired). Open a new one.</p>")), 409)
+                return
+            if path == "/upload/sample":
+                return self._finish_upload(sb, lambda: site.uploader.sample(sb, field("name")))
             with site.lock:
                 if path == "/sandbox/reset":
                     try:
-                        site.sandboxes.reset(sb)
+                        site.sandboxes.reset(sb, mode)
                     except SandboxRefused as r:
                         return self._send(page("Month-end close demo", overview_html(
                             site, sb, views.summary(sb.db), f"<p class='note bad'>{e(str(r))}</p>")), 409)
@@ -463,7 +571,7 @@ def make_handler(site: Site):
                     except ValueError:
                         return self._send(page("Bad request", "<p>Bad queue id.</p>"), 400)
                     if sb.state != "idle":
-                        res = {"status": "refused", "reason": "the agent is running in your sandbox; wait for it"}
+                        res = {"status": "refused", "reason": "your sandbox is busy (an agent run or an upload); wait for it"}
                     elif path == "/review":
                         res = views.review(sb, qid, field("name"))
                     else:
@@ -482,6 +590,51 @@ def make_handler(site: Site):
                                                agent_html(site, sb, f"<p class='note bad'>{e(str(r))}</p>")), 429)
                     return self._redirect(f"/agent/job/{job.id}")
             self._send(page("Not found", "<p>No such page.</p>"), 404)
+
+        def _sandbox(self) -> Sandbox | None:
+            sb = site.sandboxes.get(self._sid())
+            if sb is None:
+                self._send(page("Month-end close demo", landing_html(
+                    "<p class='note bad'>You have no sandbox (it may have expired). Open a new one.</p>")), 409)
+            return sb
+
+        def _upload(self):
+            """POST /upload: one PDF as multipart/form-data. The size is checked before reading."""
+            raw_len = self.headers.get("Content-Length")
+            if raw_len is None or not raw_len.isdigit():
+                return self._send(page("Length required", "<p>The upload needs a Content-Length.</p>"), 411)
+            if int(raw_len) > MAX_UPLOAD_BODY:
+                self.close_connection = True  # the body is not read
+                return self._send(page("Too large", "<p>The file is larger than 1 MB.</p>"), 413)
+            ctype = self.headers.get("Content-Type", "")
+            body = self.rfile.read(int(raw_len))
+            sb = self._sandbox()
+            if sb is None:
+                return
+            if not ctype.startswith("multipart/form-data"):
+                return self._send(page("Bad request", "<p>Upload with the form on the upload page.</p>"), 400)
+            pdf = filename = None
+            try:
+                msg = email.parser.BytesParser(policy=email.policy.HTTP).parsebytes(
+                    b"Content-Type: " + ctype.encode("latin-1") + b"\r\n\r\n" + body)
+                for part in msg.iter_parts() if msg.is_multipart() else ():
+                    if part.get_param("name", header="content-disposition") == "pdf":
+                        pdf, filename = part.get_payload(decode=True), part.get_filename()
+                        break
+            except Exception:  # a malformed body is the visitor's error, not the server's
+                pdf = None
+            if not pdf:
+                return self._send(page("Upload invoices", upload_html(
+                    site, sb, "<p class='note bad'>No file was attached.</p>")), 400)
+            return self._finish_upload(sb, lambda: site.uploader.upload(sb, pdf, filename))
+
+        def _finish_upload(self, sb: Sandbox, do):
+            try:
+                rec = do()
+            except SandboxRefused as r:
+                return self._send(page("Upload invoices", upload_html(
+                    site, sb, f"<p class='note bad'>{e(str(r))}</p>")), 429 if "busy" in str(r) else 409)
+            return self._redirect(f"/upload/{rec['n']}")
 
     return Handler
 

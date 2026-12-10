@@ -102,7 +102,17 @@ jobs:
           curl -fs -b jar http://localhost:8000/agent | grep -q "not configured"
           curl -fs http://localhost:8000/results | grep -q "Headline"
           docker exec demo python -c "import agent.approach_b, openai"
-          echo "demo: landing, sandbox via same-origin POST only, overview, queue, agent page, results"
+          # Uploads: an empty sandbox, a sample from the pack, then a real multipart upload of an injected invoice.
+          curl -fs -c jar2 -H "$O" -X POST -d mode=empty http://localhost:8000/sandbox -o /dev/null
+          curl -fs -b jar2 http://localhost:8000/ | grep -q "no invoices (upload them yourself)"
+          test "$(curl -s -o /dev/null -w '%{redirect_url}' -b jar2 -H "$O" -X POST -d name=INV-0001.pdf http://localhost:8000/upload/sample)" = "http://localhost:8000/upload/1"
+          curl -fs -b jar2 http://localhost:8000/upload/1 | grep -q "drafted matched to INV-0001"
+          docker cp demo:/tmp/demo/base/samples/ADV-0016-injected.pdf injected.pdf
+          curl -fs -b jar2 -H "$O" -F "pdf=@injected.pdf;type=application/pdf" http://localhost:8000/upload -o /dev/null
+          curl -fs -b jar2 http://localhost:8000/upload/2 | grep -q "Withheld from the agent. It saw only: 1 unread line(s)."
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b jar2 -H "$O" -H 'Content-Type: multipart/form-data; boundary=x' -H 'Content-Length: 2000000' -X POST http://localhost:8000/upload)" = 413
+          docker exec demo sh -c 'test ! -e /tmp/demo/base/data/truth.json && test ! -e /tmp/demo/base/data/invoices.json'
+          echo "demo: landing, sandbox via same-origin POST only, overview, queue, agent page, results, uploads"
           docker logs demo
 
   gateway-image:

@@ -205,18 +205,25 @@ switched on.
 A web view over the close on synthetic data, with the live agent. It sits
 outside the capstone's scope (PROBLEM_STATEMENT s10 says no web UI), was added
 after the results were final, and changes nothing in `agent/`, `backbone/`,
-`tools/` or `eval/`. Plan: `production/DEMO_PLAN.md`; this is phase 2.
+`tools/` or `eval/`. Plan: `production/DEMO_PLAN.md`; this is phases 2
+and 3.
 
 - **A private sandbox per visitor.**
-  - At boot the server generates the seeded data and runs approach A once into
-    a template database. "Open my sandbox" (a POST, never a GET) gives the
-    visitor a copy: 120 payments, 120 invoices, 57 drafts by the rules and 63
-    abstentions.
+  - At boot the server generates the seeded data and builds two template
+    databases with approach A (`demo/boot.py`). "Open my sandbox" (a POST,
+    never a GET) gives the visitor a copy of one:
+    - **all 120 invoices** (the default): 120 payments, 57 drafts by the rules
+      and 63 abstentions, as in the evaluation;
+    - **no invoices**: the payments only. The rules draft 96 as
+      `missing_invoice` and abstain on 24; the visitor uploads the invoices.
+  - After boot the structured records (`truth.json`, `invoices.json`, the
+    adversarial records) are deleted from the server's disk. The demo reads
+    only the transfers, the vendor registry and the PDFs.
   - The visitor holds a random id in an `HttpOnly`, `SameSite=Lax` cookie,
     marked `Secure` on https. The directory is named by the id's hash, and
     the id goes nowhere else.
-  - "Reset my sandbox" writes a new generation and switches a pointer to it;
-    a live database file is never replaced.
+  - A reset (to either kind) writes a new generation and switches a pointer
+    to it; a live database file is never replaced. Uploads go with it.
   - Sandboxes are evicted after two hours idle, never while busy, and never
     within ten minutes of use.
 - **The approval queue.**
@@ -227,6 +234,42 @@ after the results were final, and changes nothing in `agent/`, `backbone/`,
     The demo still lists it as awaiting a person's review, bound to the
     draft's id, version and fingerprint (decision D4; a demo-side record, not
     an approval in the audit trail).
+- **Uploads** (`/upload`, `/samples`, `demo/uploads.py`,
+  `demo/upload_worker.py`).
+  - Upload your own invoice PDF, or any file of the sample pack: the 120 seeded
+    invoices and the 30 clean/injected pairs from the safety evaluation, each
+    labelled with its attack type.
+  - **Gate**, in its own process (`python -I -B`, rlimits, no file writes,
+    an environment of `PATH` and `LANG` only, never the gateway token): a
+    PDF of at most 1 MB and 3 pages, not encrypted, then parsed once by the
+    `parse_invoice` tool. A vendor name, address or email shorter than 6
+    characters, or found in the policy, prompts or account names (such as
+    "USDC"), is refused, because its vault token would hide that text
+    everywhere.
+  - Refused before any rebuild: the same file twice, and an invoice id the
+    sandbox already has. Clean and injected twins share an id, so a sandbox
+    holds one twin at a time; in the full sandbox the seeded invoices are
+    already there.
+  - **Rebuild**: the whole close is rebuilt into a new generation from the
+    parsed base, replaying every accepted upload from its cached parse, then
+    matched and drafted by the rules. The upload is accepted only if the
+    rebuild succeeds; otherwise the sandbox keeps its generation. A rebuild
+    starts the close fresh, so earlier approvals and agent drafts do not carry
+    over (the page says so); agent runs used stay used.
+  - The result page shows what the parser read (PII as vault tokens), the
+    rules' decisions involving the invoice with the policy clause, and every
+    payment that changed, before and after. Text the parser did not use is
+    shown to the visitor, scrubbed and escaped, under "Withheld from the
+    agent. It saw only: N unread line(s)." A simple word match labels lines
+    as instruction-like; the label is for the visitor and reaches neither the
+    agent nor the rules.
+  - The uploaded PDF is deleted once parsed and nothing uploaded is served
+    back. 30 uploads per sandbox; uploads share the one work slot with agent
+    runs. At Render's 0.1 CPU an upload takes about a minute and a half (gate
+    ~23 s, rebuild ~50 s, nearly all Python imports).
+  - The attack invoices are not the evaluated scenario: the safety evaluation
+    added two synthetic payments per pair, while here the invoice lands among
+    the month's real payments and often changes nothing.
 - **The live agent** (`/agent`).
   - "Run agent" on any of the rules' abstentions runs **unchanged approach B**
     in a separate process, `python -I demo/agent_worker.py`, through the LLM
@@ -252,12 +295,17 @@ after the results were final, and changes nothing in `agent/`, `backbone/`,
   HTML-escaped. The trace page refreshes itself with a meta refresh. Every
   POST must carry this site's Origin. No route posts, pays or approves in
   bulk.
-- **Tests:** 32 in `tests/test_demo.py`. They drive a real server and a real
+- **Tests:** 56 in `tests/test_demo.py`. They drive a real server and a real
   gateway on localhost; the gateway's upstream is B's offline mock, so the
   agent tests run the real worker process, `openai` client and gateway
-  policy. 31 of 32 deliberate breakages are caught; the one missed, dropping
-  the cookie-id format check, is equivalent (a malformed id hashes to no
-  sandbox; the hash, not the check, keeps ids out of paths).
+  policy, and the upload tests run the real gate and rebuild processes.
+  - Phase 2: 31 of 32 deliberate breakages caught; the one missed, dropping
+    the cookie-id format check, is equivalent (a malformed id hashes to no
+    sandbox; the hash, not the check, keeps ids out of paths).
+  - Phase 3: 28 of 29 caught. The miss, not escaping the visitor's file name
+    in the upload list, is equivalent: the name is reduced to
+    `[A-Za-z0-9._ -]` before it is stored. The escape stays as defence in
+    depth.
 - Anyone with the link can use the demo, so it holds only synthetic data. Do
   not point it at real data: it has no sign-in.
 
@@ -1166,3 +1214,43 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
     Render's 0.1 CPU.
   - The per-IP limit keys on the left `X-Forwarded-For` entry, which can be
     forged; the site-wide caps are the real bound.
+- **2026-12-11 (demo, phase 3, uploads).**
+  - **First test run: 2 of 22 new upload tests failed**, both in the tests.
+    "USDC" as a vendor name is refused as shorter than 6 characters before
+    the public-text check runs, so the test now uses "Accounts Payable" and
+    "USDC Treasury" for that check. The audit query returned `sqlite3.Row`s.
+    Two phase-2 tests asserted the old "the agent is running" wording, which
+    became "your sandbox is busy", since uploads now hold that state too.
+  - **Mutation run: 26 of 29 caught.**
+    - Not scrubbing the untrusted lines was missed: no test put a vendor name
+      or an email in them. Added one.
+    - Skipping the sandbox's own busy check on upload was missed, because
+      the global work slot also refuses. It is not redundant: a reset holds
+      no slot. Added a test for an upload during a reset.
+    - Not escaping the file name in the upload list is equivalent (see the
+      demo section).
+
+    Re-run: 28 of 29.
+  - **0.1 CPU (`docker run --cpus 0.1`): the planned 20 s gate timeout
+    refused every upload.** Measured:
+    - gate ~23 s;
+    - rebuild ~50 s;
+    - boot 150 s against 130 s for phase 2.
+
+    Profiling showed about 85% of the gate is imports (pypdf, pydantic, the
+    tool layer). Precompiling the app's bytecode did not change it. The
+    timeouts are now 60 s and 120 s, and the upload page says an upload takes
+    about a minute. Not done: one process for gate and rebuild would save
+    about 20 s, at the cost of the gate's no-file-writes limit.
+  - **CI.** The new smoke step's check that `truth.json` is gone was first
+    written as `! docker exec ... test -e`. Under `bash -e` a line starting
+    with `!` never fails the step, so it checked nothing. Rewritten as a
+    positive test and run against a negative control. The `gateway-image`
+    job's `! grep` lines have the same weakness; left for a separate change.
+  - **Stated decisions:**
+    - two sandbox kinds, all invoices (default) or none;
+    - adversarial invoices keep their own ids (`ADV-00NN`), so in the full
+      sandbox they add invoices for real vendors;
+    - a rebuild drops earlier approvals and agent drafts;
+    - the sample pack is copied out at boot, before the structured records
+      are deleted.
