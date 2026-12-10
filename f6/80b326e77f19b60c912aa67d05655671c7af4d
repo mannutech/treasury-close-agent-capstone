@@ -1,0 +1,30 @@
+tests/test_gateway.py
+  s_0c781aea3e87c2::t_a82d64e0d0237c 108-122
+README.md
+  s_0c781aea3e87c2::t_368f188e0b647e 150-160,346-348,350
+render.yaml
+  s_0c781aea3e87c2::t_368f188e0b647e 60-61
+gateway/app.py
+  s_0c781aea3e87c2::t_a82d64e0d0237c 14-20,108,131,313-314,623
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f680b326e77f19b60c912aa67d05655671c7af4d",
+  "prompts": {},
+  "humans": {
+    "h_08a74d6d4f075a": {
+      "author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_0c781aea3e87c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a02534f-6e5c-49d7-9cc0-c4fa3733260c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
