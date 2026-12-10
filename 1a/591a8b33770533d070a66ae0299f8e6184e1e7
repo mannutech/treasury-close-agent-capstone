@@ -1,0 +1,55 @@
+demo/uploads.py
+  s_01a2501cbae9be::t_48a176b48dff41 51,58-59
+  s_01a2501cbae9be::t_2171f41ee4ef5f 92
+  s_01a2501cbae9be::t_e187160beeabca 30-31,52,64,135-136
+  s_01a2501cbae9be::t_b853fdcc6f210a 1-29,32-50,53-57,60-63,65-91,93-134,137-155
+README.md
+  s_01a2501cbae9be::t_172d5ac112bbd1 208-209,212-221,225-226,237-272,298,301-308,1217-1256
+demo/boot.py
+  s_01a2501cbae9be::t_d482af877b4efe 1-123
+demo/sandbox.py
+  s_01a2501cbae9be::t_197737b98c01ef 52,72-73,76,86-92,99,102-103,126-128,141,153-156,159,162-164,175,177-182,187-188,208-226
+  s_01a2501cbae9be::t_5485e5a9397274 227
+.github/workflows/ci.yml
+  s_01a2501cbae9be::t_6d6bcc650e8a30 105-113,115
+  s_01a2501cbae9be::t_3d302f5858810d 114
+demo/app.py
+  s_01a2501cbae9be::t_48a176b48dff41 345-346
+  s_01a2501cbae9be::t_bde83305de05ee 30
+  s_01a2501cbae9be::t_e187160beeabca 64,66,493-494,511-520,539-540,544-546,550,555,557-559,563,594-637
+  s_01a2501cbae9be::t_36a8deec6a6740 574
+  s_01a2501cbae9be::t_fc852dcb304261 27-28,40,43,49-50,58,60-62,65,89-91
+  s_01a2501cbae9be::t_189fc3e720e388 154-158,175-179,181-187,331-344,347-429
+  s_01a2501cbae9be::t_84de497d6763f3 430-431,638
+demo/upload_worker.py
+  s_0c781aea3e87c2::t_3917227189c7e8 1-219
+tests/test_demo.py
+  s_01a2501cbae9be::t_939b6a6195f9b2 744-780
+  s_01a2501cbae9be::t_48a176b48dff41 684,687,694,724,787,789,803,811,816,818,834-908
+  s_01a2501cbae9be::t_8489339fa2d8cf 368,471,930,932,934
+  s_01a2501cbae9be::t_c21d3ee30e3c08 33,600-683,685-686,688-693,695-723,725-743,781-786,788,790-802,804-810,812-815,817,819-833,909-929,931,933,935-958
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1a591a8b33770533d070a66ae0299f8e6184e1e7",
+  "prompts": {},
+  "sessions": {
+    "s_01a2501cbae9be": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0cb91824-e328-4391-a474-a362d23c934f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    },
+    "s_0c781aea3e87c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a02534f-6e5c-49d7-9cc0-c4fa3733260c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
