@@ -248,6 +248,7 @@ class LiveTraceTests(td.ServerMixin, unittest.TestCase):
         status, page, _ = c.post("/ops/gateway")
         self.assertEqual(status, 200)
         self.assertIn("model tokens today", page)
+        self.assertNotIn("None", page)
         self.assertNotIn(td.TOKEN, page)
         self.assertEqual(c.post("/ops/gateway", origin="http://evil.test")[0], 403)
 
@@ -268,6 +269,17 @@ class OpsPageTests(unittest.TestCase):
         self.assertIn('href="/ops"', page)
         status, page, _ = c.post("/ops/gateway")
         self.assertIn("not configured", page)
+
+
+class OpsGatewayPanelTests(unittest.TestCase):
+    def test_fresh_gateway_shows_dashes(self):
+        from demo.ops import gateway_html
+        page = gateway_html({"enabled": False, "latency_ms": {"n": 0, "p50": None, "p95": None},
+                             "telemetry": {"enabled": False}})
+        self.assertIn("- / - (n=0)", page)
+        self.assertNotIn("None", page)
+        self.assertIn("Check the model gateway", gateway_html(None))
+        self.assertIn("did not answer (URLError)", gateway_html({"error": "URLError"}))
 
 
 class BackfillTests(unittest.TestCase):

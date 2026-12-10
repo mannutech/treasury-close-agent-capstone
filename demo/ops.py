@@ -42,6 +42,10 @@ def run_stats(jobs: list, now: float) -> dict:
     }
 
 
+def _dash(x) -> str:
+    return "-" if x is None else str(x)
+
+
 def _secs(x: float | None) -> str:
     return "-" if x is None else f"{x:.1f}"
 
@@ -72,7 +76,7 @@ def gateway_html(u: dict | None) -> str:
             ("model tokens today / limit", f"{u.get('tokens_used')} / {u.get('tokens_limit')}"),
             ("agent runs seen / sandboxes", f"{u.get('runs')} / {u.get('sandboxes')}"),
             ("smoke checks today", u.get("smoke_calls")), ("calls in flight", u.get("inflight")),
-            ("latency of answered calls p50 / p95 (ms)", f"{lat.get('p50')} / {lat.get('p95')} (n={lat.get('n')})"),
+            ("latency of answered calls p50 / p95 (ms)", f"{_dash(lat.get('p50'))} / {_dash(lat.get('p95'))} (n={lat.get('n') or 0})"),
             ("Langfuse export (spans sent / failed / dropped)",
              f"{tel.get('spans_sent')} / {tel.get('spans_failed')} / {tel.get('spans_dropped')}" if tel.get("enabled") else "off")]
     outcomes = "".join(f"<tr><td>{e(k)}</td><td class=num>{v}</td></tr>" for k, v in (u.get("outcomes") or {}).items())
