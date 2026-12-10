@@ -102,6 +102,8 @@ Live runs need a model key in a git-ignored `.env`. See [The runner](#the-runner
 The [failure log](#failure-log) at the end records what went wrong and what
 was changed, dated.
 
+Licensed under the [MIT License](LICENSE). All data in the repo is synthetic.
+
 ## CI, `.github/workflows/ci.yml`
 
 GitHub Actions runs on every push and pull request. Everything is offline: no
