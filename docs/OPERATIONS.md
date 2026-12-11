@@ -3,7 +3,7 @@
 CI, the LLM gateway, the hosted demo, observability and how to host your own copy. Back to the [README](../README.md).
 
 - [CI](#ci-githubworkflowsciyml)
-- [Keep-alive](#keep-alive-githubworkflowskeepaliveyml)
+- [Keep-alive](#keep-alive)
 - [LLM gateway](#llm-gateway-gatewayapppy)
 - [Hosted demo](#hosted-demo-demo)
 - [Observability: Langfuse and /ops](#observability-langfuse-and-ops)
@@ -34,9 +34,24 @@ live results come only from the runs made with a key, and are committed in
 `runs/final/final_report.md`. Live runs are deliberately not in CI: each
 costs money and takes 30 to 60 minutes.
 
-## Keep-alive, `.github/workflows/keepalive.yml`
+## Keep-alive
 
-The free Render service sleeps when idle. A scheduled GitHub Actions workflow pings the demo's `/healthz` every 5 minutes from 07:30 to 00:29 IST (02:00 to 18:59 UTC) to keep it awake, so a reviewer does not wait for a cold start. Each run is one short job, not a long-running workflow; stop it with "Disable workflow" in the Actions tab. It pings the demo only (the gateway wakes on the first agent run), and the schedule stays within Render's 750 free instance hours a month.
+Free Render services sleep after 15 idle minutes, and a cold start takes
+about 30 seconds. Two [cron-job.org](https://cron-job.org) jobs ping
+`/healthz` on the demo and on the gateway every 5 minutes, from 09:00 to
+22:59 IST, so a reviewer does not wait. `/healthz` reports status only, so
+the pings spend no model tokens. Outside those hours the first click wakes
+each service.
+
+- **Why the window:** both services share Render's 750 free instance hours
+  a month. 28 hours a day fits the rest of December. A full 31-day month at
+  that rate is about 868 hours, so a longer review needs a shorter window, or
+  the demo pinged alone.
+- **Why not GitHub Actions:** a scheduled workflow (`*/5 2-18 * * *`) was
+  tried first and never fired once in 9 hours. GitHub runs schedules on a
+  best-effort basis. See the failure log.
+- **Turning it off:** disable the jobs in the cron-job.org dashboard. Nothing
+  in this repository depends on them.
 
 ## LLM gateway, `gateway/app.py`
 

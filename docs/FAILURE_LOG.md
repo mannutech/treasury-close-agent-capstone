@@ -471,3 +471,11 @@ Dated entries, newest last. What went wrong, what was tried, what changed.
     - a rebuild drops earlier approvals and agent drafts;
     - the sample pack is copied out at boot, before the structured records
       are deleted.
+- **2026-12-11 (keep-alive).** The GitHub Actions keep-alive
+  (`*/5 2-18 * * *`, pinging the demo's `/healthz`) never fired on schedule.
+  A manual run passed, the workflow was active on the default branch, and nine
+  hours later there were still zero scheduled runs. The demo was cold, taking
+  33 s to answer. GitHub runs schedules on a best-effort basis. The workflow
+  was removed. Two cron-job.org jobs now ping the demo and the gateway every
+  5 minutes, from 09:00 to 22:59 IST. The window keeps both services inside
+  Render's 750 free hours. After the switch, both answered in 0.55 s.
