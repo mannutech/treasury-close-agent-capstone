@@ -1,0 +1,26 @@
+docs/OPERATIONS.md
+  s_0c781aea3e87c2::t_fd3122ea00c006 6,37-54
+docs/FAILURE_LOG.md
+  s_0c781aea3e87c2::t_6aee66546428a9 474-481
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cf598f40db33039cb5d1fdb25ba312d063e8d236",
+  "prompts": {},
+  "humans": {
+    "h_08a74d6d4f075a": {
+      "author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  },
+  "sessions": {
+    "s_0c781aea3e87c2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9a02534f-6e5c-49d7-9cc0-c4fa3733260c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Hitesh Goel <hiteshgoel.afs@gmail.com>"
+    }
+  }
+}
